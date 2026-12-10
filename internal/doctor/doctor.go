@@ -172,8 +172,7 @@ func checkBackend(env *Env) []Check {
 		return []Check{{Title: "Backend", Level: ui.OK, Detail: "native PipeWire protocol · " + detail}}
 	case detail != "":
 		return []Check{{Title: "Backend", Level: ui.Info,
-			Detail: "stock tools; the native protocol is unavailable: " + detail,
-			FixCmd: "pipefire doctor --backend native"}}
+			Detail: "stock tools; the native protocol is unavailable: " + detail}}
 	}
 	return []Check{{Title: "Backend", Level: ui.OK, Detail: "stock tools (pw-dump, pw-link, pw-metadata, wpctl)"}}
 }

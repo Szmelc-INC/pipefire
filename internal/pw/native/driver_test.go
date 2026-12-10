@@ -163,6 +163,32 @@ func TestReusedIDIsResolvedByNameOrRefused(t *testing.T) {
 	}
 }
 
+// node.name is not unique in PipeWire. An object whose name was shared at
+// dump time must never be "recovered" onto another object with that name.
+func TestAmbiguousNameIsRefusedNotGuessed(t *testing.T) {
+	s := newFakeServer(t)
+	s.populate()
+	twin := map[string]string{"node.name": "spotify", "media.class": "Stream/Output/Audio"}
+	s.add(&fakeGlobal{id: 28, typ: IfaceNode, props: twin, info: nodeInfo(28, twin, 3, ParamProps),
+		params: map[uint32][]Pod{ParamProps: {propsParam(1, false, 2)}}})
+	d := s.driver()
+	defer d.Close()
+	if _, err := d.Dump(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	s.removeGlobal(21) // one "spotify" goes away; the other (28) stays
+	err := d.SetMute(ctx(t), 21, true)
+	var e *Error
+	if !errors.As(err, &e) || e.Errno() != syscall.ESTALE {
+		t.Fatalf("err = %v, want ESTALE (not a guess onto node 28)", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.SetParams) != 0 {
+		t.Errorf("a param was set on %d", s.SetParams[0].Global)
+	}
+}
+
 func TestSetDefaultWritesWirePlumberMetadata(t *testing.T) {
 	s := newFakeServer(t)
 	s.populate()
@@ -299,7 +325,14 @@ func TestReconnectAfterDaemonRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.dropClients()
-	time.Sleep(20 * time.Millisecond)
+	// Wait until the client has seen the connection die (no fixed sleep:
+	// CI under -race is slow).
+	for deadline := time.Now().Add(3 * time.Second); d.c.Err() == nil; {
+		if time.Now().After(deadline) {
+			t.Fatal("client never noticed the dropped connection")
+		}
+		time.Sleep(time.Millisecond)
+	}
 	g, err := d.Dump(ctx(t))
 	if err != nil {
 		t.Fatal(err)

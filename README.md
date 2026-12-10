@@ -75,12 +75,17 @@ If that socket cannot be reached when PipeFire starts, it falls back to the stoc
   read-only. Changes write what the tools write: links through `link-factory` with
   `object.linger`, defaults as `default.configured.*` metadata, profiles with `save`, and
   volume and mute like WirePlumber's mixer API (a device node's `Route`, saved, or the
-  node's own `Props`, cubic scale).
+  node's own `Props`, cubic scale). `make smoke` runs links, volume, mute, default and clock
+  against a private daemon. That daemon has no hardware, so the device `Route` write is
+  checked differently: `make livecheck` confirms, read-only, that PipeFire picks the same
+  route as `wpctl get-volume` for every node, and the encoded param matches libspa byte for
+  byte. The write itself has not been run against a real device yet. `--backend tools`
+  switches back to `wpctl`.
 - **Registry ids are reused, serials are not.** PipeFire remembers the `object.serial` and
   name of every object it read. If an id now belongs to another object, the object is found
-  again by name; if it is gone, the change is refused with ESTALE instead of hitting the wrong
-  node. The connection also echoes the registry generation to the server, so stale binds
-  fail with ESTALE there too.
+  again by name, but only when that name is unique (`node.name` often is not). Otherwise
+  the change is refused with ESTALE instead of hitting the wrong node. The connection also
+  echoes the registry generation to the server, so stale binds fail with ESTALE there too.
 - **Long-lived use.** The TUI keeps one connection. After a daemon restart, PipeFire
   reconnects on the next call. `status` and `doctor` show which backend is active.
 - `top` still samples `pw-top`.

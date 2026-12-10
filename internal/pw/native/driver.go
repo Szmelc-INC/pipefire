@@ -329,10 +329,27 @@ func metaJSON(m MetaProp) json.RawMessage {
 
 // seenTable records serials and name keys of the globals a dump saw.
 func seenTable(globals []Global) map[uint32]seenObj {
-	keys := keyIndex(globals)
+	keys := unique(keyIndex(globals))
 	out := make(map[uint32]seenObj, len(globals))
 	for _, g := range globals {
 		out[g.ID] = seenObj{serial: g.Serial(), kind: shortType(g.Type), key: keys[g.ID]}
+	}
+	return out
+}
+
+// unique drops keys shared by several objects: node.name is not unique in
+// PipeWire (two OBS streams, two portal captures), and re-resolving such a
+// key could pick the wrong object, so those objects are never re-resolved.
+func unique(keys map[uint32]string) map[uint32]string {
+	n := map[string]int{}
+	for _, k := range keys {
+		n[k]++
+	}
+	out := make(map[uint32]string, len(keys))
+	for id, k := range keys {
+		if k != "" && n[k] == 1 {
+			out[id] = k
+		}
 	}
 	return out
 }
@@ -406,13 +423,20 @@ func (d *Driver) resolve(c *Client, id uint32, typ string) (Global, error) {
 		return g, nil
 	}
 	if known && s.key != "" {
+		// Exactly one live object may carry the key; with none or several
+		// the right one cannot be told apart, so refuse.
 		globals := c.Globals()
 		keys := keyIndex(globals)
+		var match []Global
 		for _, ng := range globals {
 			if ng.Type == typ && keys[ng.ID] == s.key {
-				d.seen[ng.ID] = seenObj{serial: ng.Serial(), kind: s.kind, key: s.key}
-				return ng, nil
+				match = append(match, ng)
 			}
+		}
+		if len(match) == 1 {
+			ng := match[0]
+			d.seen[ng.ID] = seenObj{serial: ng.Serial(), kind: s.kind, key: s.key}
+			return ng, nil
 		}
 	}
 	return Global{}, staleError(shortType(typ), id)
@@ -656,53 +680,80 @@ func (d *Driver) SetMute(ctx context.Context, id int, mute bool) error {
 // ErrNoVolume is returned for nodes without a volume control.
 var ErrNoVolume = errors.New("this node has no volume control")
 
-// mix applies Props to a node the way WirePlumber's mixer-api does: for a
-// device node (device.id + card.profile.device) the matching Route of the
-// device is updated with save=true so the change persists; any other node
-// gets its own Props.
-func (d *Driver) mix(ctx context.Context, c *Client, id int, build func(channels int) []Prop) error {
+// mixPlan is where a volume or mute change goes, decided like WirePlumber's
+// mixer-api (collect_node_info): a device node (device.id plus
+// card.profile.device) uses the device Route whose device matches, any other
+// node its own Props.
+type mixPlan struct {
+	node, dev *Proxy
+	// Route target (dev != nil): the route's index and device.
+	routeIndex, routeDevice Int
+	// Current Props object of the target (route props or node Props).
+	current  Object
+	channels int
+}
+
+func (p *mixPlan) viaRoute() bool { return p.dev != nil }
+
+func (p *mixPlan) release(c *Client) {
+	if p.node != nil {
+		c.Release(p.node)
+	}
+	if p.dev != nil {
+		c.Release(p.dev)
+	}
+}
+
+// planMix reads (never writes) what a volume or mute change would touch.
+func (d *Driver) planMix(ctx context.Context, c *Client, id int) (*mixPlan, error) {
 	if err := c.Sync(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	ng, err := d.resolve(c, uint32(id), IfaceNode)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	p := &mixPlan{}
 	o := c.Begin()
-	node, _ := c.Bind(o, ng)
-	var dev *Proxy
-	if did, err := strconv.ParseUint(ng.Props["device.id"], 10, 32); err == nil {
-		if dg, ok := c.Global(uint32(did)); ok && dg.Type == IfaceDevice {
-			dev, _ = c.Bind(o, dg)
-		}
-	}
-	defer func() {
-		c.Release(node)
-		if dev != nil {
-			c.Release(dev)
-		}
-	}()
+	p.node, _ = c.Bind(o, ng)
 	if err := o.End(ctx); err != nil {
-		return err
+		p.release(c)
+		return nil, err
 	}
-	_, props := node.Info()
+	_, props := p.node.Info()
 	pdev, hasCard := props["card.profile.device"]
+	var dev *Proxy
+	if did, err := strconv.ParseUint(props["device.id"], 10, 32); err == nil && hasCard {
+		if dg, ok := c.Global(uint32(did)); ok && dg.Type == IfaceDevice {
+			o = c.Begin()
+			dev, _ = c.Bind(o, dg)
+			if err := o.End(ctx); err != nil {
+				c.Release(dev)
+				p.release(c)
+				return nil, err
+			}
+		}
+	}
 
 	o = c.Begin()
-	if node.Readable(ParamProps) {
-		_ = c.EnumParams(o, node, ParamProps)
+	if p.node.Readable(ParamProps) {
+		_ = c.EnumParams(o, p.node, ParamProps)
 	}
-	if dev != nil && hasCard && dev.Readable(ParamRoute) {
+	if dev != nil && dev.Readable(ParamRoute) {
 		_ = c.EnumParams(o, dev, ParamRoute)
 	}
 	if err := o.End(ctx); err != nil {
-		return err
+		if dev != nil {
+			c.Release(dev)
+		}
+		p.release(c)
+		return nil, err
 	}
 
-	if dev != nil && hasCard {
+	if dev != nil {
 		want, _ := strconv.Atoi(pdev)
-		for _, p := range dev.Params(ParamRoute) {
-			r, ok := p.(Object)
+		for _, prm := range dev.Params(ParamRoute) {
+			r, ok := prm.(Object)
 			if !ok {
 				continue
 			}
@@ -712,32 +763,46 @@ func (d *Driver) mix(ctx context.Context, c *Client, id int, build func(channels
 			if !ok1 || !ok2 || !ok3 || int(rdev) != want {
 				continue
 			}
-			n := channelCount(rprops)
-			if n == 0 {
-				continue
+			if n := channelCount(rprops); n > 0 {
+				p.dev, p.routeIndex, p.routeDevice, p.current, p.channels = dev, idx, rdev, rprops, n
+				return p, nil
 			}
-			o = c.Begin()
-			_ = c.SetParam(o, dev, ParamRoute, Object{ObjType: ObjParamRoute, ObjID: ParamRoute, Props: []Prop{
-				{Key: RouteIndex, Value: idx},
-				{Key: RouteDevice, Value: rdev},
-				{Key: RouteProps, Value: Object{ObjType: ObjProps, ObjID: ParamProps, Props: build(n)}},
-				{Key: RouteSave, Value: Bool(true)},
-			}})
-			return o.End(ctx)
+		}
+		c.Release(dev)
+	}
+	for _, prm := range p.node.Params(ParamProps) {
+		if pr, ok := prm.(Object); ok {
+			if n := channelCount(pr); n > 0 {
+				p.current, p.channels = pr, n
+				return p, nil
+			}
 		}
 	}
-	for _, p := range node.Params(ParamProps) {
-		pr, ok := p.(Object)
-		if !ok {
-			continue
-		}
-		if n := channelCount(pr); n > 0 {
-			o = c.Begin()
-			_ = c.SetParam(o, node, ParamProps, Object{ObjType: ObjProps, ObjID: ParamProps, Props: build(n)})
-			return o.End(ctx)
-		}
+	p.release(c)
+	return nil, ErrNoVolume
+}
+
+// mix applies Props built for the plan's channel count: on the device Route
+// with save=true (so it persists, as WirePlumber does) or on the node.
+func (d *Driver) mix(ctx context.Context, c *Client, id int, build func(channels int) []Prop) error {
+	p, err := d.planMix(ctx, c, id)
+	if err != nil {
+		return err
 	}
-	return ErrNoVolume
+	defer p.release(c)
+	props := Object{ObjType: ObjProps, ObjID: ParamProps, Props: build(p.channels)}
+	o := c.Begin()
+	if p.viaRoute() {
+		_ = c.SetParam(o, p.dev, ParamRoute, Object{ObjType: ObjParamRoute, ObjID: ParamRoute, Props: []Prop{
+			{Key: RouteIndex, Value: p.routeIndex},
+			{Key: RouteDevice, Value: p.routeDevice},
+			{Key: RouteProps, Value: props},
+			{Key: RouteSave, Value: Bool(true)},
+		}})
+	} else {
+		_ = c.SetParam(o, p.node, ParamProps, props)
+	}
+	return o.End(ctx)
 }
 
 func channelCount(props Object) int {
