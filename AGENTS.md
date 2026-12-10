@@ -6,8 +6,8 @@ conflict with this file.
 ## Status
 
 Phase 1 of `DESIGN.md` is implemented (Go): adapter over the stock PipeWire tools, CLI,
-doctor, snapshots, init-agnostic restart, TUI. Phase 2a (virtual nodes) is done; in 2b the
-routing rules (WirePlumber hook) are done and the plugin workshop is in progress.
+doctor, snapshots, init-agnostic restart, TUI. Phase 2a (virtual nodes) and 2b (routing rules via a
+WirePlumber hook, plugin workshop) are done.
 `README.md` documents what exists;
 `DESIGN.md` / `DESIGN-RAW.md` / `AGENTIC-NOTES.md` are the vision.
 
@@ -49,6 +49,13 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
   absolute path and must stay *wanted* (never *required*) so a broken script cannot stop
   WirePlumber. Applying rules restarts only WirePlumber, without restoring snapshot links.
   Smoke-test hook changes on a private PipeWire+WirePlumber (see below), never with `--apply`.
+- Plugins are rendered by `internal/plugin` (pure except `Fetch`). PipeFire owns
+  `wireplumber.conf.d/62-pipefire-plugin-<name>.conf`, `pipewire.conf.d/65-pipefire-plugin-*.conf`
+  (both with a `# pipefire-plugin:` line), `$XDG_CONFIG_HOME/wireplumber/pipefire/plugins/`
+  and `$XDG_STATE_HOME/pipefire/plugins.json`. Manifests may ship only scripts, rules and
+  virtual nodes; never accept raw config, `context.exec` or shared objects. Git sources are
+  read from the bare object store at a pinned commit (no checkout, no symlinks/submodules).
+  Install/update must show the review and write nothing without `--yes`.
 - **Testing drop-ins against a real daemon:** loopback and filter-chain modules connect to
   the default remote `pipewire-0`, not to the daemon that loaded them. A private test
   daemon must run with its own `XDG_RUNTIME_DIR` *and* `PIPEWIRE_RUNTIME_DIR` (temp dir)

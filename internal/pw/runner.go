@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -58,6 +59,10 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byte,
 		return nil, &ToolError{Tool: name, Args: args, Err: fmt.Errorf("%w: %s", ErrToolMissing, name)}
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
+	if name == "git" {
+		// Never block on a credential prompt: fail with git's own message.
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "SSH_ASKPASS=true")
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

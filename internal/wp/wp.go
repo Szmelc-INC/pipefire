@@ -215,15 +215,30 @@ func Render(r Rule) ([]byte, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# PipeFire routing rule %q, managed by `pipefire rule`. Edit it with the CLI.\n", r.Name)
 	b.WriteString(ruleMarker + string(spec) + "\n")
-	b.WriteString(Section + " = [\n  {\n    matches = [\n      {\n")
-	for _, k := range r.Keys() {
-		fmt.Fprintf(&b, "        %s = %s\n", k, quote(r.Match[k]))
-	}
-	b.WriteString("      }\n    ]\n    actions = {\n")
-	fmt.Fprintf(&b, "      %s = { rule = %s, target = %s }\n", Action, quote(r.Name), quote(r.Target))
-	b.WriteString("    }\n  }\n]\n")
+	b.WriteString(RenderSection([]Rule{r}, ""))
 	return []byte(b.String()), nil
 }
+
+// RenderSection renders rules as one `pipefire.rules = [ … ]` block; each
+// rule's action carries label+name as its rule id. Rules must be valid.
+func RenderSection(rules []Rule, label string) string {
+	var b strings.Builder
+	b.WriteString(Section + " = [\n")
+	for _, r := range rules {
+		b.WriteString("  {\n    matches = [\n      {\n")
+		for _, k := range r.Keys() {
+			fmt.Fprintf(&b, "        %s = %s\n", k, quote(r.Match[k]))
+		}
+		b.WriteString("      }\n    ]\n    actions = {\n")
+		fmt.Fprintf(&b, "      %s = { rule = %s, target = %s }\n", Action, quote(label+r.Name), quote(r.Target))
+		b.WriteString("    }\n  }\n")
+	}
+	b.WriteString("]\n")
+	return b.String()
+}
+
+// Quote renders s as a double-quoted SPA-JSON string (for other renderers).
+func Quote(s string) string { return quote(s) }
 
 // Parse reads a rule back from its fragment's marker line.
 func Parse(data []byte) (Rule, error) {

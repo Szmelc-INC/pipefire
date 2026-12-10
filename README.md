@@ -158,6 +158,68 @@ pipefire rule sync --apply                 # after upgrading PipeFire: refresh t
 - `pipefire doctor` reports a missing or outdated hook (fixable), unreadable rule files
   and rules whose target is absent.
 
+## Plugin workshop
+
+A plugin is a Git repository (or a local directory) with a `pipefire-plugin.toml` that
+ships WirePlumber Lua scripts, routing rules and virtual nodes. Nothing else: no raw
+config fragments, no shared objects, no `context.exec`. PipeFire renders every file itself.
+
+```toml
+name = "streaming-kit"
+version = "1.2.0"
+description = "Stream mix bus, OBS routing and a ducking hook"
+license = "MIT"
+
+[[script]]                 # WirePlumber Lua script
+file = "scripts/duck.lua"
+feature = "duck"
+hook = true                # registers event hooks: load before events are dispatched
+
+[[rule]]                   # same fields as `pipefire rule add`
+name = "obs"
+priority = 40
+target = "stream-mix"
+match = { "node.name" = "~^OBS" }
+
+[[virtual]]                # same fields as `pipefire create`
+kind = "sink"
+name = "stream-mix"
+channels = "FL,FR"
+```
+
+```sh
+pipefire plugin install https://example.org/you/pf-streaming.git           # review only, exits 1
+pipefire plugin install https://example.org/you/pf-streaming.git --ref v1.2.0 --yes --apply
+pipefire plugin install ./my-plugin --yes                                   # local directory
+pipefire plugin install streaming-kit                                       # name from an index
+pipefire plugin list | show <name>
+pipefire plugin disable <name> | enable <name>
+pipefire plugin update <name>              # shows the new commit for review; --yes writes it
+pipefire plugin remove <name> --apply
+pipefire plugin search [term]              # configured indexes only
+```
+
+- **Review first.** `install` and `update` fetch, validate and print the commit, every file
+  to be written and every script in full. Nothing is written without `--yes`. Scripts run
+  inside WirePlumber with your privileges: read them before you confirm.
+- **Pinned sources.** Git sources (`https://`, `ssh://`, `file://`) are bare clones under
+  `$XDG_CACHE_HOME/pipefire/plugins`, pinned to one commit and read straight from the
+  object store. There is no checkout, and symlinks and submodules are refused. A local
+  directory is not pinned; `update` re-reads it.
+- **Files.** Scripts go to `$XDG_CONFIG_HOME/wireplumber/pipefire/plugins/<name>/`, scripts
+  and rules are registered by `wireplumber.conf.d/62-pipefire-plugin-<name>.conf`, and
+  each virtual node is `pipewire.conf.d/65-pipefire-plugin-<name>--<node>.conf`. Each file
+  carries a `# pipefire-plugin:` marker. Plugin rules load after your own (`61-`), so your
+  rule wins a tie. `pipefire virtual` never lists or removes plugin drop-ins.
+- **Safety.** Scripts are *wanted*, never *required*, like the routing hook, so a broken
+  script cannot stop WirePlumber. A virtual node name already used in the graph, by your
+  virtual nodes or by another plugin is refused. `disable` parks the config files under `$XDG_STATE_HOME/pipefire/plugins/disabled`;
+  `remove` moves every file to `$XDG_STATE_HOME/pipefire/removed`, never deletes.
+  `--apply` restarts WirePlumber, or the whole stack when the plugin ships virtual nodes.
+- **Indexes.** `pipefire plugin search` reads Git repositories listed in `[plugins] indexes`
+  (none by default). An index is a `pipefire-index.toml` with `[[plugin]]` tables
+  (`name`, `description`, `source`, `ref`, `tags`).
+
 ## TUI
 
 `pipefire` (or `pipefire tui`) opens six views: **overview**, **graph**, **mixer**,
@@ -189,6 +251,8 @@ pipefire rule sync --apply                 # after upgrading PipeFire: refresh t
   file name and an embedded spec line; anything else in `pipewire.conf.d` is never touched.
   Routing rules follow the same rule in `wireplumber.conf.d` (`60-pipefire-hook.conf`,
   `61-pipefire-rule-*.conf` with a marker line); other fragments are never touched.
+  Plugin files carry their own marker (`62-`/`65-pipefire-plugin-*`) and are only ever
+  rendered by PipeFire from a reviewed, pinned manifest.
 - **No init lock-in.** `systemctl` is used only when systemd is the running user manager.
   Supervised processes are signalled and left to their supervisor; free-standing ones are
   respawned with their original command line.
@@ -213,6 +277,8 @@ timeout = "8s"
 [tui]
 refresh = "2s"
 start_view = "overview"
+[plugins]
+indexes = []              # Git repos with a pipefire-index.toml (trusted only)
 ```
 
 Unknown keys are errors, so typos never pass silently.
@@ -233,6 +299,7 @@ internal/doctor     checks + fix plans (pure functions of an Env)
 internal/initsys    init detection, per-service restart strategies
 internal/virt       virtual node specs → pipewire.conf.d drop-ins (pure render/parse)
 internal/wp         routing rules → wireplumber.conf.d fragments + embedded Lua hook (pure)
+internal/plugin     plugin manifests, pinned Git/dir sources, fragment rendering, indexes
 internal/paths      XDG paths + write guard
 internal/config     TOML config
 internal/cli        cobra commands, coloured grouped help
@@ -252,7 +319,7 @@ client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind th
 | 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done via the stock-tools adapter** |
 | 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | pending |
 | 2a | virtual sinks / sources / loopbacks / filter-chain drop-ins (`pipefire create`, `pipefire virtual`) | **done** |
-| 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`); plugin "workshop" (`pipefire plugin …`) | rules **done**, workshop in progress |
+| 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`); plugin "workshop" (`pipefire plugin …`) | **done** |
 | 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, live event stream instead of polling | planned |
 | 4 | parametric EQ builder, LADSPA/LV2 templates, RTP/VBAN/AirPlay/ROC managers, Bluetooth codec forcing, WebUI | planned |
 
