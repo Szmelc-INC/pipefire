@@ -103,6 +103,21 @@ func (m *Manager) Detect(ctx context.Context) Kind {
 	return Standalone
 }
 
+// ResetFailed clears systemd's failed/start-limit state of the stack's user
+// units, so a restart right after a crash loop is not refused with "start
+// request repeated too quickly". It does nothing outside systemd.
+func (m *Manager) ResetFailed(ctx context.Context) error {
+	if m.Detect(ctx) != Systemd {
+		return nil
+	}
+	args := []string{"--user", "reset-failed"}
+	for _, s := range Services {
+		args = append(args, s+".service")
+	}
+	_, err := m.R.Run(ctx, "systemctl", args...)
+	return err
+}
+
 // ServiceState reports how one service runs right now.
 type ServiceState struct {
 	Name     string    `json:"name"`

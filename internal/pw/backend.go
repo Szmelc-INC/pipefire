@@ -16,6 +16,7 @@ const (
 	ToolWpctl    = "wpctl"
 	ToolCli      = "pw-cli"
 	ToolJack     = "pw-jack"
+	ToolConfig   = "pw-config"
 )
 
 // AllTools lists every external program the adapter can use, with the feature
@@ -32,6 +33,7 @@ var AllTools = []struct {
 	{ToolTop, "live DSP load and xruns (top)", false},
 	{ToolCli, "low-level object control", false},
 	{ToolJack, "JACK bridge for pro-audio apps", false},
+	{ToolConfig, "syntax check of virtual node drop-ins", false},
 }
 
 // Backend performs operations against the PipeWire stack.

@@ -30,12 +30,20 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
   mutation path is tested through `pw.FakeRunner` + `testdata/dump.json`.
 - `testdata/dump.json` is synthetic. Never commit a real `pw-dump` (it contains device
   names and Bluetooth MAC addresses).
-- All file writes go through `internal/paths` (`WriteFile`, `MkdirAll`, `Move`), which
+- All file writes go through `internal/paths` (`WriteFile`, `MkdirAll`, `Move`, `Remove`), which
   refuses anything outside the XDG config/state/cache homes. Do not call `os.WriteFile`
   elsewhere.
 - Every routing/default/profile/clock change goes through `state.Mutator` (snapshot
   first, rollback on failure). Volume and mute are deliberately exempt.
 - `systemctl` only when `initsys.Detect` returns `systemd`.
+- Virtual nodes are drop-ins rendered by `internal/virt` (pure). Only files named
+  `60-pipefire-<name>.conf` with a `# pipefire-spec:` line are PipeFire's; never list,
+  rewrite or remove anything else in `pipewire.conf.d`. Removal moves files to
+  `$XDG_STATE_HOME/pipefire/removed`, never deletes.
+- **Testing drop-ins against a real daemon:** loopback and filter-chain modules connect to
+  the default remote `pipewire-0`, not to the daemon that loaded them. A private test
+  daemon must run with its own `XDG_RUNTIME_DIR` *and* `PIPEWIRE_RUNTIME_DIR` (temp dir)
+  and `core.name = pipewire-0`, or its streams appear in the user's live graph.
 
 ## Architecture decisions (keep)
 

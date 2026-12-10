@@ -51,6 +51,22 @@ func fmtInt(i int) string {
 	return s
 }
 
+func TestResetFailedOnlyUnderSystemd(t *testing.T) {
+	r := pw.NewFakeRunner()
+	p := &fakeProc{files: map[string]bool{}, pid1: "runit"}
+	if err := newMgr(r, p).ResetFailed(context.Background()); err != nil || len(r.CallsWithPrefix("systemctl")) != 0 {
+		t.Fatalf("no systemctl outside systemd: %v %v", err, r.Calls)
+	}
+	p.files["/run/systemd/system"] = true
+	if err := newMgr(r, p).ResetFailed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := "systemctl --user reset-failed wireplumber.service pipewire-pulse.service pipewire.service"
+	if got := r.CallsWithPrefix("systemctl --user reset-failed"); len(got) != 1 || got[0] != want {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func newMgr(r *pw.FakeRunner, p *fakeProc) *Manager {
 	return &Manager{R: r, P: p, Sleep: func(time.Duration) {}}
 }

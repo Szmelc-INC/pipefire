@@ -44,7 +44,7 @@ make install PREFIX=$HOME/.local     # system-wide: pkexec make install
 ```
 
 Runtime needs the stock PipeWire tools: `pw-dump` (required), `pw-link`, `pw-metadata`,
-`wpctl`, `pw-top` (optional; a missing tool only disables the features that use it).
+`wpctl`, `pw-top`, `pw-config` (optional; a missing tool only disables the features that use it).
 
 ## Quick tour
 
@@ -65,6 +65,10 @@ pipefire device profile headphones a2dp-sink
 pipefire clock --quantum 256               # live, streams keep playing
 pipefire clock --reset
 
+pipefire create sink stream-mix -d "Stream mix"           # persistent virtual sink
+pipefire create filter quiet --preset gain --gain -12 --apply
+pipefire virtual list                      # live or pending restart
+
 pipefire snapshot list
 pipefire snapshot restore --dry-run        # what would change
 pipefire reload                            # restart WirePlumber only, re-create links
@@ -75,6 +79,36 @@ Every command accepts `--json` for scripting, `--no-color` (or `NO_COLOR`), `--t
 and `--config`. Mutating commands accept `--dry-run`. Nodes can be named by id, `#serial`,
 exact `node.name`, or any unique part of the name/description; `@sink` and `@source`
 mean the current defaults.
+
+## Virtual nodes
+
+`pipefire create <kind> <name>` (also `pipefire virtual create`) writes one persistent
+drop-in per node to `$XDG_CONFIG_HOME/pipewire/pipewire.conf.d/60-pipefire-<name>.conf`.
+
+| kind | what it makes | notable flags |
+|------|---------------|---------------|
+| `sink` | null sink: apps play into it, its monitor can be recorded or linked | `--description`, `--channels` |
+| `source` | virtual microphone: link audio into it, apps record from it | `--channels mono` |
+| `loopback` | `libpipewire-module-loopback`; `--mode sink` (new sink that plays to `--to`), `source` (new source fed from `--from`, a sink's monitor if it is a sink) or `bridge` | `--from`, `--to`, `--delay` |
+| `filter` | `libpipewire-module-filter-chain` with a builtin preset: `gain`, `lowpass`, `highpass`; `--mode sink` or `source` | `--preset`, `--gain`, `--freq`, `--q` |
+
+```sh
+pipefire create loopback desktop-mic --mode source --from @sink   # record what you hear
+pipefire create loopback monitor --mode bridge --from 57 --to @sink --delay 0.1
+pipefire create filter mic-hp --mode source --preset highpass --freq 100 --dry-run
+pipefire virtual show desktop-mic
+pipefire virtual remove desktop-mic --apply
+```
+
+The file is checked with `pw-config` before it is written. Nothing changes in the running
+graph until the PipeWire daemon restarts: `--apply` restarts the stack right away (running
+streams drop for a moment; links are restored from a snapshot), otherwise run
+`pipefire restart` when convenient. If the daemon does not come back with a new file,
+`--apply` moves it aside (`$XDG_STATE_HOME/pipefire/removed/*.broken`), puts the previous
+version back and restarts again. `--from`/`--to` accept ids, names and descriptions,
+pinned to the node's `node.name`; `@sink`/`@source` (or no `--to`) follow whatever the
+default device is at the time. Only files PipeFire wrote are
+listed or removed, and removal moves them to `$XDG_STATE_HOME/pipefire/removed`.
 
 ## TUI
 
@@ -103,6 +137,8 @@ mean the current defaults.
   `$XDG_STATE_HOME/pipefire/snapshots`. If a step fails, the finished steps are rolled back.
   `pipefire snapshot restore` undoes anything. Volume and mute are instantly reversible, so
   they skip snapshots.
+- **Drop-ins, not system config.** Virtual nodes are user drop-ins that PipeFire owns by
+  file name and an embedded spec line; anything else in `pipewire.conf.d` is never touched.
 - **No init lock-in.** `systemctl` is used only when systemd is the running user manager.
   Supervised processes are signalled and left to their supervisor; free-standing ones are
   respawned with their original command line.
@@ -145,6 +181,7 @@ internal/pw         adapter: Runner (exec / fake), pw-dump parser, graph model, 
 internal/state      snapshots (name-keyed), restore planner, snapshot-first mutator with rollback
 internal/doctor     checks + fix plans (pure functions of an Env)
 internal/initsys    init detection, per-service restart strategies
+internal/virt       virtual node specs → pipewire.conf.d drop-ins (pure render/parse)
 internal/paths      XDG paths + write guard
 internal/config     TOML config
 internal/cli        cobra commands, coloured grouped help
@@ -163,7 +200,8 @@ client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind th
 |-------|-------|-------|
 | 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done via the stock-tools adapter** |
 | 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | pending |
-| 2 | virtual sinks / loopbacks / filter-chain drop-ins, WirePlumber Lua hook injection, plugin "workshop" (`pipefire plugin …`), persistent routing rules | planned |
+| 2a | virtual sinks / sources / loopbacks / filter-chain drop-ins (`pipefire create`, `pipefire virtual`) | **done** |
+| 2b | WirePlumber Lua hook injection, persistent routing rules, plugin "workshop" (`pipefire plugin …`) | planned |
 | 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, live event stream instead of polling | planned |
 | 4 | parametric EQ builder, LADSPA/LV2 templates, RTP/VBAN/AirPlay/ROC managers, Bluetooth codec forcing, WebUI | planned |
 
