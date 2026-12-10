@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -23,6 +24,14 @@ type Config struct {
 	Doctor    Doctor    `toml:"doctor" json:"doctor"`
 	Exec      Exec      `toml:"exec" json:"exec"`
 	TUI       TUI       `toml:"tui" json:"tui"`
+	Plugins   Plugins   `toml:"plugins" json:"plugins"`
+}
+
+// Plugins configures the plugin workshop.
+type Plugins struct {
+	// Indexes are Git repositories with a pipefire-index.toml listing
+	// plugins for `pipefire plugin search`. None by default.
+	Indexes []string `toml:"indexes" json:"indexes"`
 }
 
 // UI controls CLI output.
@@ -122,6 +131,14 @@ func (c Config) Validate() error {
 	if c.TUI.Refresh.Duration < 200*time.Millisecond {
 		return fmt.Errorf("tui.refresh must be at least 200ms")
 	}
+	for _, u := range c.Plugins.Indexes {
+		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "ssh://") && !strings.HasPrefix(u, "file://") {
+			return fmt.Errorf("plugins.indexes: %q must be an https://, ssh:// or file:// URL", u)
+		}
+		if strings.ContainsAny(u, " \t\n") || strings.Contains(u, "::") {
+			return fmt.Errorf("plugins.indexes: invalid URL %q", u)
+		}
+	}
 	return nil
 }
 
@@ -158,6 +175,11 @@ timeout = "8s"
 refresh = "2s"
 # overview | graph | mixer | devices | doctor | log
 start_view = "overview"
+
+[plugins]
+# Git repositories with a pipefire-index.toml, searched by ` + "`pipefire plugin search`" + `.
+# None by default; add only indexes you trust.
+indexes = []
 `
 
 // Encode renders c as TOML.

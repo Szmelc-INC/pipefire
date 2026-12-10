@@ -14,6 +14,7 @@ import (
 
 	"github.com/Szmelc-INC/pipefire/internal/doctor"
 	"github.com/Szmelc-INC/pipefire/internal/paths"
+	"github.com/Szmelc-INC/pipefire/internal/plugin"
 	"github.com/Szmelc-INC/pipefire/internal/pw"
 	"github.com/Szmelc-INC/pipefire/internal/state"
 	"github.com/Szmelc-INC/pipefire/internal/ui"
@@ -21,21 +22,25 @@ import (
 	"github.com/Szmelc-INC/pipefire/internal/wp"
 )
 
-// ruleJSON is the --json result of rule add / remove / sync.
-type ruleJSON struct {
-	Op        string       `json:"op"`
-	DryRun    bool         `json:"dry_run"`
-	Rule      *wp.Rule     `json:"rule,omitempty"`
-	Path      string       `json:"path,omitempty"`
-	Content   string       `json:"content,omitempty"`
-	Validated bool         `json:"validated"`
-	Planned   []string     `json:"planned"`
-	Done      bool         `json:"done"`
-	Backups   []string     `json:"backups,omitempty"`
-	Notes     []string     `json:"notes,omitempty"`
-	Restart   *restartJSON `json:"restart,omitempty"`
-	Reverted  bool         `json:"reverted,omitempty"`
-	Error     string       `json:"error,omitempty"`
+// changeJSON is the --json result of rule and plugin changes.
+type changeJSON struct {
+	Op     string            `json:"op"`
+	DryRun bool              `json:"dry_run"`
+	Rule   *wp.Rule          `json:"rule,omitempty"`
+	Plugin *plugin.Installed `json:"plugin,omitempty"`
+	Review map[string]string `json:"review,omitempty"` // file -> content shown before --yes
+	// NeedsConfirmation: nothing was installed; re-run with --yes.
+	NeedsConfirmation bool         `json:"needs_confirmation,omitempty"`
+	Path              string       `json:"path,omitempty"`
+	Content           string       `json:"content,omitempty"`
+	Validated         bool         `json:"validated"`
+	Planned           []string     `json:"planned"`
+	Done              bool         `json:"done"`
+	Backups           []string     `json:"backups,omitempty"`
+	Notes             []string     `json:"notes,omitempty"`
+	Restart           *restartJSON `json:"restart,omitempty"`
+	Reverted          bool         `json:"reverted,omitempty"`
+	Error             string       `json:"error,omitempty"`
 }
 
 // hookStatus describes the installed routing hook.
@@ -142,7 +147,7 @@ func (a *App) hookActions() ([]state.Action, error) {
 
 // unhookActions moves the hook fragment (only if it is PipeFire's) and the
 // script (PipeFire's own directory) to the backup directory.
-func (a *App) unhookActions(out *ruleJSON) []state.Action {
+func (a *App) unhookActions(out *changeJSON) []state.Action {
 	st := inspectHook()
 	var targets []string
 	if st.Installed && st.Error == "" {
@@ -169,7 +174,7 @@ func (a *App) rulesInfo() *doctor.RulesInfo {
 	}
 	st := inspectHook()
 	ri := &doctor.RulesInfo{
-		Rules:         readableRules(ents),
+		Rules:         allRules(ents),
 		HookInstalled: st.Installed,
 		HookCurrent:   st.Current,
 		HookForeign:   st.Installed && st.Error != "",
@@ -297,7 +302,7 @@ pipefire rule add obs --match 'node.name=~^OBS' --to stream-mix --dry-run`,
 }
 
 func (a *App) addRule(cmd *cobra.Command, name string, o ruleOpts) error {
-	out := &ruleJSON{Op: "add", DryRun: o.dry}
+	out := &changeJSON{Op: "add", DryRun: o.dry}
 	m, err := o.matchMap()
 	if err != nil {
 		return err
@@ -396,15 +401,25 @@ func (a *App) addRule(cmd *cobra.Command, name string, o ruleOpts) error {
 	})
 }
 
-// runRule prints the plan (dry run) or runs the file actions, then the
-// optional WirePlumber restart. revert undoes the change when WirePlumber does
+// runRule runs a rule change; --apply restarts WirePlumber only.
+func (a *App) runRule(cmd *cobra.Command, out *changeJSON, acts []state.Action, apply bool, revert func() error) error {
+	return a.runChange(cmd, out, acts, apply, revert, false)
+}
+
+// runChange prints the plan (dry run) or runs the file actions, then the
+// optional restart: WirePlumber only, or the whole stack when stack is set
+// (PipeWire drop-ins changed). revert undoes the change when the stack does
 // not come back with it.
-func (a *App) runRule(cmd *cobra.Command, out *ruleJSON, acts []state.Action, apply bool, revert func() error) error {
+func (a *App) runChange(cmd *cobra.Command, out *changeJSON, acts []state.Action, apply bool, revert func() error, stack bool) error {
+	what, svc, how := "WirePlumber", []string{"wireplumber"}, "pipefire reload --no-restore"
+	if stack {
+		what, svc, how = "the PipeWire stack", nil, "pipefire restart"
+	}
 	for _, x := range acts {
 		out.Planned = append(out.Planned, x.Desc)
 	}
 	if apply && len(acts) > 0 {
-		out.Planned = append(out.Planned, "restart WirePlumber")
+		out.Planned = append(out.Planned, "restart "+what)
 	}
 	finish := func(err error) error {
 		if err != nil && out.Error == "" {
@@ -431,7 +446,9 @@ func (a *App) runRule(cmd *cobra.Command, out *ruleJSON, acts []state.Action, ap
 				}
 			}
 			a.reportResult(&state.Result{DryRun: true, Planned: acts})
-			if apply && len(acts) > 0 {
+			if apply && len(acts) > 0 && stack {
+				a.printf("  %s\n", ui.S.Muted.Render("then: restart the PipeWire stack (streams drop briefly) and re-create links"))
+			} else if apply && len(acts) > 0 {
 				a.printf("  %s\n", ui.S.Muted.Render("then: restart WirePlumber (streams are re-routed, audio keeps running)"))
 			}
 		}
@@ -460,18 +477,29 @@ func (a *App) runRule(cmd *cobra.Command, out *ruleJSON, acts []state.Action, ap
 	}
 	if !apply {
 		if !a.JSON {
-			a.printf("  %s %s\n", ui.S.Muted.Render("takes effect after WirePlumber restarts:"), ui.S.Accent.Render("pipefire reload --no-restore"))
+			a.printf("  %s %s\n", ui.S.Muted.Render("takes effect after restarting "+what+":"), ui.S.Accent.Render(how))
 		}
 		return finish(nil)
 	}
-	// Restart WirePlumber only, without re-creating old links: restored links
-	// would pin streams to their previous targets and defeat the rule.
-	r, err := a.doRestart(cmd, []string{"wireplumber"}, false, false, true)
+	// A WirePlumber-only restart does not re-create old links: they would pin
+	// streams to their previous targets and defeat rules. A full restart
+	// restores links, minus the streams rules route (see doRestart).
+	r, err := a.doRestart(cmd, svc, false, false, !stack)
 	out.Restart = r
+	if err != nil && stack && revert != nil {
+		if _, gerr := a.graph(cmd); gerr != nil {
+			err = nil // the daemon is down: fall through to the revert below
+		}
+	}
 	if err != nil {
 		return finish(err)
 	}
 	alive, known := a.wirePlumberAlive(cmd)
+	if stack {
+		if _, gerr := a.graph(cmd); gerr != nil {
+			alive, known = false, true
+		}
+	}
 	if alive || !known {
 		if !known {
 			out.Notes = append(out.Notes, "could not confirm that WirePlumber is running; check `pipefire services`")
@@ -479,25 +507,25 @@ func (a *App) runRule(cmd *cobra.Command, out *ruleJSON, acts []state.Action, ap
 		return finish(nil)
 	}
 	if revert == nil {
-		return finish(&pw.Diagnosis{Summary: "WirePlumber is not running after the restart", Fix: "pipefire doctor"})
+		return finish(&pw.Diagnosis{Summary: what + " is not running after the restart", Fix: "pipefire doctor"})
 	}
 	if rerr := revert(); rerr != nil {
-		return finish(fmt.Errorf("WirePlumber did not come back; undoing the change also failed: %v", rerr))
+		return finish(fmt.Errorf("%s did not come back; undoing the change also failed: %v", what, rerr))
 	}
 	out.Reverted = true
 	if !a.JSON {
-		a.printf("%s %s\n", ui.Glyph(ui.Warn), "WirePlumber did not start with the new rule; it was moved aside, restarting again")
+		a.printf("%s %s did not start with the change; it was moved aside, restarting again\n", ui.Glyph(ui.Warn), what)
 	}
 	if rerr := a.Init.ResetFailed(cmd.Context()); rerr != nil {
 		out.Notes = append(out.Notes, "systemctl reset-failed: "+pw.Translate(rerr).Summary)
 	}
-	if r2, err2 := a.doRestart(cmd, []string{"wireplumber"}, false, false, true); err2 != nil {
+	if r2, err2 := a.doRestart(cmd, svc, false, false, !stack); err2 != nil {
 		if r2 != nil {
 			out.Restart = r2
 		}
-		return finish(fmt.Errorf("WirePlumber still down after reverting the rule: %w", err2))
+		return finish(fmt.Errorf("%s still down after reverting the change: %w", what, err2))
 	}
-	return finish(errors.New("the rule was reverted because WirePlumber would not start with it"))
+	return finish(fmt.Errorf("the change was reverted because %s would not start with it", what))
 }
 
 // wirePlumberAlive waits briefly, then reports whether WirePlumber runs.
@@ -617,7 +645,7 @@ func decide(g *pw.Graph, rules []wp.Rule, s *pw.Node) (status string, win *wp.Ru
 // ruleRoutedStreams returns the node.names of streams a rule wins for in g.
 func ruleRoutedStreams(g *pw.Graph) map[string]bool {
 	ents, err := scanRules()
-	rules := readableRules(ents)
+	rules := allRules(ents)
 	if err != nil || len(rules) == 0 || g == nil {
 		return nil
 	}
@@ -672,14 +700,14 @@ func (a *App) ruleListCmd() *cobra.Command {
 			rows := []row{}
 			won := map[string][]string{}
 			if gerr == nil {
-				rules := readableRules(ents)
+				rules := allRules(ents)
 				for _, s := range streams(g) {
 					if st, w, _ := decide(g, rules, s); st == decRouted {
 						won[w.Name] = append(won[w.Name], s.Label())
 					}
 				}
 			}
-			for _, e := range ents {
+			addRow := func(e wp.Entry) {
 				r := row{Entry: e, Streams: []string{}}
 				if e.Rule != nil && gerr == nil {
 					live := g.NodeByName(e.Rule.Target) != nil
@@ -689,6 +717,17 @@ func (a *App) ruleListCmd() *cobra.Command {
 					}
 				}
 				rows = append(rows, r)
+			}
+			for _, e := range ents {
+				addRow(e)
+			}
+			// Plugin rules load after the user's (62- after 61-).
+			if pst, err := loadPlugins(); err == nil {
+				for _, pr := range pst.EnabledRules() {
+					pr := pr
+					pn, _, _ := strings.Cut(pr.Name, "/")
+					addRow(wp.Entry{Path: filepath.Join(paths.WirePlumberDropInDir(), plugin.FragmentName(pn)), Rule: &pr})
+				}
 			}
 			if a.JSON {
 				return a.emitJSON(map[string]any{"hook": hook, "rules": rows})
@@ -780,12 +819,12 @@ func (a *App) ruleRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := &ruleJSON{Op: "remove", DryRun: dry, Rule: r, Path: p, Validated: true}
+			out := &changeJSON{Op: "remove", DryRun: dry, Rule: r, Path: p, Validated: true}
 			backup := a.trashPath(p, "")
 			out.Backups = append(out.Backups, backup)
 			acts := []state.Action{{Desc: "remove rule " + r.Name + " (backed up)", Cmd: "mv " + p + " " + backup,
 				Run: func(context.Context) error { return paths.Move(p, backup) }}}
-			if len(ents) == 1 {
+			if len(ents) == 1 && !pluginsNeedHook() {
 				acts = append(acts, a.unhookActions(out)...)
 			}
 			return a.runRule(cmd, out, acts, apply, nil)
@@ -808,9 +847,9 @@ func (a *App) ruleSyncCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := &ruleJSON{Op: "sync", DryRun: dry, Validated: true}
+			out := &changeJSON{Op: "sync", DryRun: dry, Validated: true}
 			var acts []state.Action
-			if len(ents) > 0 {
+			if len(ents) > 0 || pluginsNeedHook() {
 				if err := a.checkWirePlumber(cmd.Context(), &out.Notes); err != nil {
 					return err
 				}
@@ -844,7 +883,7 @@ func (a *App) ruleTestCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rules := readableRules(ents)
+			rules := allRules(ents)
 			var list []*pw.Node
 			if len(args) == 0 {
 				list = streams(g)

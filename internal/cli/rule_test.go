@@ -95,7 +95,7 @@ func TestRuleLifecycle(t *testing.T) {
 	if code := h.run("--json", "rule", "add", "calls", "--role", "Communication", "--to", testSink, "-p", "10"); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.err)
 	}
-	var out ruleJSON
+	var out changeJSON
 	if err := json.Unmarshal(h.out.Bytes(), &out); err != nil || len(out.Planned) != 1 || !exists(ruleFile(10, "calls")) {
 		t.Fatalf("second add: %v %+v", err, out)
 	}
@@ -246,7 +246,7 @@ func TestRuleApplyRestartsWirePlumberOnly(t *testing.T) {
 	if code := runProc(h, wpProc{}, "--json", "rule", "add", "web", "--app", "Firefox", "--to", testSink, "--apply"); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, h.out, h.err)
 	}
-	var out ruleJSON
+	var out changeJSON
 	if err := json.Unmarshal(h.out.Bytes(), &out); err != nil {
 		t.Fatalf("%v\n%s", err, h.out)
 	}
@@ -266,7 +266,7 @@ func TestRuleApplyRevertsWhenWirePlumberDies(t *testing.T) {
 	if code := runProc(h, wpProc{dead: f}, "--json", "rule", "add", "boom", "--app", "x", "--to", testSink, "--apply"); code == 0 {
 		t.Fatalf("must fail: %s", h.out)
 	}
-	var out ruleJSON
+	var out changeJSON
 	if err := json.Unmarshal(h.out.Bytes(), &out); err != nil {
 		t.Fatalf("one JSON document expected: %v\n%s", err, h.out)
 	}
@@ -361,7 +361,7 @@ func TestRuleApplyRevertsOnSystemdCrashLoop(t *testing.T) {
 	if code := runProc(h, sysdProc{}, "--json", "rule", "add", "loop", "--app", "x", "--to", testSink, "--apply"); code == 0 {
 		t.Fatalf("must fail: %s", h.out)
 	}
-	var out ruleJSON
+	var out changeJSON
 	if err := json.Unmarshal(h.out.Bytes(), &out); err != nil {
 		t.Fatalf("%v\n%s", err, h.out)
 	}
