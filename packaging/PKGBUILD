@@ -11,12 +11,21 @@ url='https://github.com/Szmelc-INC/pipefire'
 license=('MIT')
 depends=('glibc' 'pipewire' 'wireplumber')
 makedepends=('git' 'go')
+options=('!debug')  # built with -s -w: nothing to split out
 optdepends=(
   'pipewire-pulse: PulseAudio apps through PipeWire'
   'pipewire-alsa: ALSA apps through PipeWire'
   'pipewire-jack: JACK apps through PipeWire (pw-jack)'
 )
-source=("$pkgname::git+$url.git#branch=main")
+# SAUR (https://github.com/Szmelc-INC/SAUR) builds this file from every branch:
+# main -> [saur] pipefire, other branches -> [saur-ex] pipefire-ex. For an
+# experimental build it sets SAUR_EX_SOURCE=<branch>@<sha7>; pin the source to
+# that commit so the package holds the branch's code, not main's.
+_ref='branch=main'
+if [[ ${SAUR_CHANNEL:-} == experimental && ${SAUR_EX_SOURCE:-} == *@* ]]; then
+  _ref="commit=${SAUR_EX_SOURCE##*@}"
+fi
+source=("$pkgname::git+$url.git#$_ref")
 sha256sums=('SKIP')
 
 pkgver() {
