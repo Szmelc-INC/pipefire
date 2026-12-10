@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vendor is in sync
+        run: |
+          go mod verify
+          go mod vendor
+          git diff --exit-code -- vendor go.mod go.sum
+      - name: gofmt
+        run: make fmt-check
+      - name: vet
+        run: go vet ./...
+      - name: test (race)
+        run: go test -race ./...
+      - name: build
+        run: make build
+      - name: completions are up to date
+        run: make completions-check
+      - name: smoke (no PipeWire on the runner)
+        run: |
+          ./bin/pipefire --help --no-color
+          ./bin/pipefire version --no-color
+          ./bin/pipefire doctor --list
+          # Without a daemon, status must fail with a readable diagnosis, not a stack trace.
+          ./bin/pipefire status --no-color 2>&1 | tee status.txt || true
+          ! grep -q "panic" status.txt
+
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: nix build
+        run: nix build .#default --print-build-logs
+      - name: run
+        run: ./result/bin/pipefire --version
+      - name: flake check
+        run: nix flake check --print-build-logs

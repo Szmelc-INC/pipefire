@@ -1,0 +1,59 @@
+# Maintainer: serainox420
+# Arch package for PipeFire, built from the GitHub repo with the vendored Go
+# modules (no network needed beyond the source fetch).
+
+pkgname=pipefire
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Control plane, router and self-healing doctor for PipeWire + WirePlumber (CLI + TUI)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/sernik77/pipefire'
+license=('MIT')
+depends=('glibc' 'pipewire' 'wireplumber')
+makedepends=('git' 'go')
+optdepends=(
+  'pipewire-pulse: PulseAudio apps through PipeWire'
+  'pipewire-alsa: ALSA apps through PipeWire'
+  'pipewire-jack: JACK apps through PipeWire (pw-jack)'
+)
+source=("$pkgname::git+$url.git#branch=main")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  if git describe --tags --abbrev=0 >/dev/null 2>&1; then
+    git describe --tags --long | sed 's/^v//;s/-/.r/;s/-/./'
+  else
+    printf "0.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  fi
+}
+
+prepare() {
+  cd "$pkgname"
+  go mod verify
+}
+
+build() {
+  cd "$pkgname"
+  export CGO_ENABLED=0
+  export GOFLAGS="-trimpath -mod=vendor"
+  go build -ldflags="-s -w -X github.com/sernik77/pipefire/internal/cli.Version=$pkgver" -o pipefire .
+}
+
+check() {
+  cd "$pkgname"
+  # The suite runs against fixtures and a fake runner; it never touches the
+  # live PipeWire graph.
+  go test -mod=vendor ./...
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 pipefire "$pkgdir/usr/bin/pipefire"
+  install -Dm644 completions/pipefire.bash "$pkgdir/usr/share/bash-completion/completions/pipefire"
+  install -Dm644 completions/_pipefire "$pkgdir/usr/share/zsh/site-functions/_pipefire"
+  install -Dm644 completions/pipefire.fish "$pkgdir/usr/share/fish/vendor_completions.d/pipefire.fish"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 DESIGN.md "$pkgdir/usr/share/doc/$pkgname/DESIGN.md"
+}
