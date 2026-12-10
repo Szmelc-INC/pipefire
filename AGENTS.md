@@ -6,8 +6,9 @@ conflict with this file.
 ## Status
 
 Phase 1 of `DESIGN.md` is implemented (Go): adapter over the stock PipeWire tools, CLI,
-doctor, snapshots, init-agnostic restart, TUI. Phase 2a (virtual nodes) and 2b (routing
-rules via a WirePlumber hook) are done. `README.md` documents what exists;
+doctor, snapshots, init-agnostic restart, TUI. Phase 2a (virtual nodes) is done; in 2b the
+routing rules (WirePlumber hook) are done and the plugin workshop is in progress.
+`README.md` documents what exists;
 `DESIGN.md` / `DESIGN-RAW.md` / `AGENTIC-NOTES.md` are the vision.
 
 ## Commands

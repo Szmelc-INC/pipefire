@@ -501,23 +501,37 @@ func (a *App) runRule(cmd *cobra.Command, out *ruleJSON, acts []state.Action, ap
 }
 
 // wirePlumberAlive waits briefly, then reports whether WirePlumber runs.
-// known is false when the service state cannot be read.
+// Under systemd only "active" counts: a unit that crashes on a fragment sits
+// in "activating" between automatic restarts, so that state is re-checked
+// once and then treated as down. known is false when the state is unreadable.
 func (a *App) wirePlumberAlive(cmd *cobra.Command) (alive, known bool) {
-	if a.Init.Sleep != nil {
-		a.Init.Sleep(1500 * time.Millisecond)
-	}
-	ctx, cancel := a.ctx(cmd.Context())
-	defer cancel()
-	_, sts, err := a.Init.Inspect(ctx)
-	if err != nil {
-		return false, false
-	}
-	for _, s := range sts {
-		if s.Name == "wireplumber" {
-			return s.Running || s.Unit == "active" || s.Unit == "activating", true
+	for try := 0; try < 2; try++ {
+		if a.Init.Sleep != nil {
+			a.Init.Sleep(1500 * time.Millisecond)
+		}
+		ctx, cancel := a.ctx(cmd.Context())
+		_, sts, err := a.Init.Inspect(ctx)
+		cancel()
+		if err != nil {
+			return false, false
+		}
+		for _, s := range sts {
+			if s.Name != "wireplumber" {
+				continue
+			}
+			switch {
+			case s.Unit == "active":
+				return true, true
+			case s.Unit == "activating":
+				// crash loop or slow start: look once more
+			case s.Unit == "failed":
+				return false, true
+			default:
+				return s.Running, true // not run by systemd: the process decides
+			}
 		}
 	}
-	return false, false
+	return false, true
 }
 
 // findRule returns the rule and its file for name.
@@ -557,6 +571,88 @@ func streams(g *pw.Graph) []*pw.Node {
 	return out
 }
 
+// ruleLinkable reports whether the node called name can take stream s, by
+// direction, as the hook's direction/canLink check does: playback streams go
+// to sinks (or capture streams), capture streams to sources (or to a sink's
+// monitor when stream.capture.sink is set).
+func ruleLinkable(g *pw.Graph, s *pw.Node) func(string) bool {
+	return func(name string) bool {
+		t := g.NodeByName(name)
+		if t == nil {
+			return false
+		}
+		c := t.MediaClass
+		if strings.HasPrefix(s.MediaClass, "Stream/Output") {
+			return strings.Contains(c, "Sink") || strings.Contains(c, "Duplex") || strings.HasPrefix(c, "Stream/Input")
+		}
+		if strings.Contains(c, "Source") || strings.Contains(c, "Duplex") || strings.HasPrefix(c, "Stream/Output") {
+			return true
+		}
+		return strings.Contains(c, "Sink") && s.Props["stream.capture.sink"] == "true"
+	}
+}
+
+// Rule decisions for one stream, as the hook makes them.
+const (
+	decRouted   = "routed"     // a rule wins
+	decOwn      = "own target" // the stream names its own target; rules are skipped
+	decNoTarget = "no target"  // rules match, but no target is there or fits the direction
+	decDefault  = "default"    // no rule matches
+)
+
+// decide mirrors the hook for stream s.
+func decide(g *pw.Graph, rules []wp.Rule, s *pw.Node) (status string, win *wp.Rule, matched []wp.Rule) {
+	win, matched = wp.Pick(rules, s.Props, ruleLinkable(g, s))
+	switch {
+	case s.Props["target.object"] != "" || s.Props["node.target"] != "":
+		return decOwn, nil, matched
+	case win != nil:
+		return decRouted, win, matched
+	case len(matched) > 0:
+		return decNoTarget, nil, matched
+	}
+	return decDefault, nil, matched
+}
+
+// ruleRoutedStreams returns the node.names of streams a rule wins for in g.
+func ruleRoutedStreams(g *pw.Graph) map[string]bool {
+	ents, err := scanRules()
+	rules := readableRules(ents)
+	if err != nil || len(rules) == 0 || g == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, s := range streams(g) {
+		if st, _, _ := decide(g, rules, s); st == decRouted && s.Name != "" {
+			out[s.Name] = true
+		}
+	}
+	return out
+}
+
+// exceptStreams returns a copy of snap that knows nothing about the named
+// nodes, so a link restore neither re-creates their old links nor removes
+// the links WirePlumber made for them (routing rules own those streams).
+func exceptStreams(snap *state.Snapshot, names map[string]bool) *state.Snapshot {
+	if len(names) == 0 {
+		return snap
+	}
+	c := *snap
+	c.Nodes = make(map[string]int, len(snap.Nodes))
+	for k, v := range snap.Nodes {
+		if !names[k] {
+			c.Nodes[k] = v
+		}
+	}
+	c.Links = nil
+	for _, l := range snap.Links {
+		if !names[l.OutNode] && !names[l.InNode] {
+			c.Links = append(c.Links, l)
+		}
+	}
+	return &c
+}
+
 func (a *App) ruleListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use: "list", Aliases: []string{"ls"}, Args: cobra.NoArgs,
@@ -577,9 +673,8 @@ func (a *App) ruleListCmd() *cobra.Command {
 			won := map[string][]string{}
 			if gerr == nil {
 				rules := readableRules(ents)
-				exists := func(n string) bool { return g.NodeByName(n) != nil }
 				for _, s := range streams(g) {
-					if w, _ := wp.Pick(rules, s.Props, exists); w != nil {
+					if st, w, _ := decide(g, rules, s); st == decRouted {
 						won[w.Name] = append(won[w.Name], s.Label())
 					}
 				}
@@ -771,22 +866,18 @@ func (a *App) ruleTestCmd() *cobra.Command {
 				Matched []string `json:"matched"`
 			}
 			rows := []row{}
-			exists := func(n string) bool { return g.NodeByName(n) != nil }
 			for _, n := range list {
 				r := row{ID: n.ID, Stream: n.Label(), App: n.Props["application.name"], Matched: []string{}}
-				win, matched := wp.Pick(rules, n.Props, exists)
+				st, win, matched := decide(g, rules, n)
+				r.Status = st
 				for _, m := range matched {
 					r.Matched = append(r.Matched, m.Name)
 				}
 				switch {
-				case n.Props["target.object"] != "" || n.Props["node.target"] != "":
-					r.Status = "own target"
 				case win != nil:
-					r.Rule, r.Target, r.Status = win.Name, win.Target, "routed"
-				case len(matched) > 0:
-					r.Rule, r.Target, r.Status = matched[0].Name, matched[0].Target, "target absent"
-				default:
-					r.Status = "default"
+					r.Rule, r.Target = win.Name, win.Target
+				case st == decNoTarget:
+					r.Rule, r.Target = matched[0].Name, matched[0].Target
 				}
 				rows = append(rows, r)
 			}
@@ -801,9 +892,9 @@ func (a *App) ruleTestCmd() *cobra.Command {
 			for _, r := range rows {
 				st := ui.S.Muted.Render(r.Status)
 				switch r.Status {
-				case "routed":
+				case decRouted:
 					st = ui.S.Accent.Render(r.Status)
-				case "target absent", "own target":
+				case decNoTarget, decOwn:
 					st = ui.S.Silver.Render(r.Status)
 				}
 				t.Rows = append(t.Rows, []string{fmt.Sprint(r.ID), r.Stream, r.Rule, r.Target, st})

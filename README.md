@@ -148,7 +148,9 @@ pipefire rule sync --apply                 # after upgrading PipeFire: refresh t
   PipeWire and the audio keep running, and existing streams are re-routed. Links from the
   pre-restart snapshot are deliberately not restored, because they would pin streams to
   their old targets. If WirePlumber does not come back, the change is moved aside
-  (`*.broken`) and WirePlumber restarts again.
+  (`*.broken`) and WirePlumber restarts again. Every other restart (`pipefire restart`,
+  `reload`, `virtual … --apply`) restores links too, but leaves out the streams a rule
+  routes.
 - **Safety:** the script is *wanted*, not *required*, by a required virtual feature. A
   script that fails to load is logged and ignored, and WirePlumber keeps routing with its
   stock hooks. Each fragment is checked with `pw-config` before it is written. Versions
@@ -250,8 +252,7 @@ client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind th
 | 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done via the stock-tools adapter** |
 | 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | pending |
 | 2a | virtual sinks / sources / loopbacks / filter-chain drop-ins (`pipefire create`, `pipefire virtual`) | **done** |
-| 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`) | **done** |
-| 2c | plugin "workshop" (`pipefire plugin …`): Git-pinned WirePlumber scripts and config fragments | planned |
+| 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`); plugin "workshop" (`pipefire plugin …`) | rules **done**, workshop in progress |
 | 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, live event stream instead of polling | planned |
 | 4 | parametric EQ builder, LADSPA/LV2 templates, RTP/VBAN/AirPlay/ROC managers, Bluetooth codec forcing, WebUI | planned |
 

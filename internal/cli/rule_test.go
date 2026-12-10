@@ -11,6 +11,8 @@ import (
 
 	"github.com/Szmelc-INC/pipefire/internal/initsys"
 	"github.com/Szmelc-INC/pipefire/internal/paths"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/state"
 	"github.com/Szmelc-INC/pipefire/internal/wp"
 )
 
@@ -277,5 +279,96 @@ func TestRuleApplyRevertsWhenWirePlumberDies(t *testing.T) {
 	m := removedFiles(t)
 	if len(m) != 1 || !strings.HasSuffix(m[0], ".broken") {
 		t.Fatalf("broken rule not kept for inspection: %v", m)
+	}
+}
+
+func TestRuleTestRespectsDirection(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("rule", "add", "web", "--app", "Firefox", "--to", testSink); code != 0 {
+		t.Fatal(h.err)
+	}
+	h.run("--json", "rule", "test")
+	var rows []struct {
+		ID           int
+		Status, Rule string
+	}
+	if err := json.Unmarshal(h.out.Bytes(), &rows); err != nil {
+		t.Fatalf("%v\n%s", err, h.out)
+	}
+	got := map[int]string{}
+	for _, r := range rows {
+		got[r.ID] = r.Status
+	}
+	// 61 is Firefox's capture stream (same application.name): a sink cannot take it.
+	if got[60] != decRouted || got[61] != decNoTarget {
+		t.Fatalf("statuses: %v", got)
+	}
+}
+
+// A restart's link restore must leave rule-routed streams to WirePlumber:
+// otherwise it re-creates the old link and removes the rule's link.
+func TestRestoreSkipsRuleRoutedStreams(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("rule", "add", "bt", "--app", "Firefox", "--to", "bluez_output.AA_BB_CC_DD_EE_FF.1"); code != 0 {
+		t.Fatal(h.err)
+	}
+	b, _ := os.ReadFile("../../testdata/dump.json")
+	g, err := pw.ParseDump(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := state.Capture(g, "test", time.Now())
+	routed := ruleRoutedStreams(g)
+	if !routed["Firefox"] || routed["firefox-mic"] {
+		t.Fatalf("routed: %v", routed)
+	}
+	// After the restart WirePlumber has moved Firefox off the old sink.
+	var links []*pw.Link
+	for _, l := range g.Links {
+		if l.OutNode != 60 {
+			links = append(links, l)
+		}
+	}
+	g.Links = links
+	mentions := func(acts []state.Action) bool {
+		for _, x := range acts {
+			if strings.Contains(x.Desc, "Firefox") {
+				return true
+			}
+		}
+		return false
+	}
+	if plain, _ := state.RestorePlan(snap, g, nil); !mentions(plain) {
+		t.Fatal("precondition: a plain restore re-creates Firefox's old link")
+	}
+	if acts, _ := state.RestorePlan(exceptStreams(snap, routed), g, nil); mentions(acts) {
+		t.Fatalf("restore still touches the rule-routed stream: %v", acts)
+	}
+	if len(snap.Links) == 0 || snap.Nodes["Firefox"] != 1 {
+		t.Fatal("exceptStreams must not modify the original snapshot")
+	}
+}
+
+// sysdProc makes systemd the init and lists no wireplumber process.
+type sysdProc struct{ nopProc }
+
+func (sysdProc) FileExists(p string) bool { return p == "/run/systemd/system" }
+
+func TestRuleApplyRevertsOnSystemdCrashLoop(t *testing.T) {
+	h := newHarness(t)
+	// A unit that crashes on the fragment sits in "activating" between restarts.
+	h.f.On("systemctl --user is-active wireplumber.service", "activating\n")
+	if code := runProc(h, sysdProc{}, "--json", "rule", "add", "loop", "--app", "x", "--to", testSink, "--apply"); code == 0 {
+		t.Fatalf("must fail: %s", h.out)
+	}
+	var out ruleJSON
+	if err := json.Unmarshal(h.out.Bytes(), &out); err != nil {
+		t.Fatalf("%v\n%s", err, h.out)
+	}
+	if !out.Reverted || exists(ruleFile(50, "loop")) {
+		t.Fatalf("activating must not count as running: %+v", out)
+	}
+	if len(h.f.CallsWithPrefix("systemctl --user restart wireplumber.service")) == 0 {
+		t.Fatalf("restart must go through systemd: %v", h.f.Calls)
 	}
 }

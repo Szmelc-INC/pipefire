@@ -92,7 +92,7 @@ func TestStatusJSON(t *testing.T) {
 	if err := json.Unmarshal(h.out.Bytes(), &s); err != nil {
 		t.Fatalf("%v\n%s", err, h.out)
 	}
-	if s.Counts["nodes"] != 6 || s.Health["fail"] == 0 || s.Sess != "WirePlumber" || s.Forced["clock.force-quantum"] != "256" {
+	if s.Counts["nodes"] != 7 || s.Health["fail"] == 0 || s.Sess != "WirePlumber" || s.Forced["clock.force-quantum"] != "256" {
 		t.Fatalf("%+v", s)
 	}
 }
