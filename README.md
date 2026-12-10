@@ -23,7 +23,16 @@ replace PipeWire; it drives it.
 
 ## Install
 
-**Arch Linux** (from the repo):
+**Arch Linux** via [SAUR](https://github.com/Szmelc-INC/SAUR) (signed, rebuilt from `main`
+every night):
+
+```sh
+curl -fsSL https://szmelc-inc.github.io/SAUR/add | pkexec bash   # once: adds [saur] to pacman.conf
+pkexec pacman -S saur/pipefire
+```
+
+Experimental builds of other branches are `pipefire-ex` in `[saur-ex]`. Or build the
+PKGBUILD yourself:
 
 ```sh
 git clone https://github.com/Szmelc-INC/pipefire && cd pipefire/packaging && makepkg -si
