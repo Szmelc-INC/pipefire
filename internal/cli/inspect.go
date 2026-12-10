@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -199,32 +200,10 @@ pipefire graph --json > graph.json`,
 				return a.emitJSON(g)
 			}
 			if linksOnly {
-				a.printLinks(g)
+				RenderLinks(a.Out, g)
 				return nil
 			}
-			defOut, defIn := g.DefaultNodeName("default.audio.sink"), g.DefaultNodeName("default.audio.source")
-			for _, k := range kindOrder {
-				if class != "" && class != k.kind {
-					continue
-				}
-				if !all && class == "" && (k.kind == "driver" || k.kind == "midi") {
-					continue
-				}
-				var nodes []*pw.Node
-				for _, n := range g.Nodes {
-					if n.Kind() == k.kind {
-						nodes = append(nodes, n)
-					}
-				}
-				if len(nodes) == 0 {
-					continue
-				}
-				ui.Section(a.Out, fmt.Sprintf("%s (%d)", k.title, len(nodes)))
-				for _, n := range nodes {
-					a.printNode(g, n, ports, n.Name == defOut || n.Name == defIn)
-				}
-				fmt.Fprintln(a.Out)
-			}
+			RenderGraph(a.Out, g, ports, all, class)
 			return nil
 		},
 	}
@@ -242,6 +221,33 @@ pipefire graph --json > graph.json`,
 	return c
 }
 
+// RenderGraph writes the node tree grouped by class.
+func RenderGraph(w io.Writer, g *pw.Graph, ports, all bool, class string) {
+	defOut, defIn := g.DefaultNodeName("default.audio.sink"), g.DefaultNodeName("default.audio.source")
+	for _, k := range kindOrder {
+		if class != "" && class != k.kind {
+			continue
+		}
+		if !all && class == "" && (k.kind == "driver" || k.kind == "midi") {
+			continue
+		}
+		var nodes []*pw.Node
+		for _, n := range g.Nodes {
+			if n.Kind() == k.kind {
+				nodes = append(nodes, n)
+			}
+		}
+		if len(nodes) == 0 {
+			continue
+		}
+		ui.Section(w, fmt.Sprintf("%s (%d)", k.title, len(nodes)))
+		for _, n := range nodes {
+			renderNode(w, g, n, ports, n.Name == defOut || n.Name == defIn)
+		}
+		fmt.Fprintln(w)
+	}
+}
+
 func stateGlyph(s string) string {
 	switch s {
 	case "running":
@@ -254,7 +260,7 @@ func stateGlyph(s string) string {
 	return ui.S.Muted.Render("○")
 }
 
-func (a *App) printNode(g *pw.Graph, n *pw.Node, ports, isDefault bool) {
+func renderNode(w io.Writer, g *pw.Graph, n *pw.Node, ports, isDefault bool) {
 	line := fmt.Sprintf("  %s %s %s", stateGlyph(n.State), ui.S.Muted.Render(fmt.Sprintf("%4d", n.ID)), ui.S.Bold.Render(n.Label()))
 	if n.Label() != n.Name {
 		line += " " + ui.S.Muted.Render(n.Name)
@@ -274,7 +280,7 @@ func (a *App) printNode(g *pw.Graph, n *pw.Node, ports, isDefault bool) {
 	if n.State == "error" {
 		line += " " + ui.S.Danger.Render(n.Error)
 	}
-	fmt.Fprintln(a.Out, line)
+	fmt.Fprintln(w, line)
 	// Peers grouped by node.
 	type peer struct {
 		dir   string
@@ -317,7 +323,7 @@ func (a *App) printNode(g *pw.Graph, n *pw.Node, ports, isDefault bool) {
 	}
 	for _, k := range order {
 		p := peers[k]
-		fmt.Fprintf(a.Out, "        %s %s %s\n", ui.S.Accent.Render(p.dir), p.node.Label(), ui.S.Muted.Render(strings.Join(p.pairs, " ")))
+		fmt.Fprintf(w, "        %s %s %s\n", ui.S.Accent.Render(p.dir), p.node.Label(), ui.S.Muted.Render(strings.Join(p.pairs, " ")))
 	}
 	if ports {
 		for _, p := range g.PortsOf(n.ID, "") {
@@ -329,7 +335,7 @@ func (a *App) printNode(g *pw.Graph, n *pw.Node, ports, isDefault bool) {
 			if p.Monitor {
 				extra = ui.S.Muted.Render(" monitor")
 			}
-			fmt.Fprintf(a.Out, "        %s %s %s%s\n", ui.S.Muted.Render(fmt.Sprintf("%4d", p.ID)), ui.S.Silver.Render(arrow), p.Name, extra)
+			fmt.Fprintf(w, "        %s %s %s%s\n", ui.S.Muted.Render(fmt.Sprintf("%4d", p.ID)), ui.S.Silver.Render(arrow), p.Name, extra)
 		}
 	}
 }
@@ -341,7 +347,8 @@ func portShort(p *pw.Port) string {
 	return p.Name
 }
 
-func (a *App) printLinks(g *pw.Graph) {
+// RenderLinks writes the link table.
+func RenderLinks(w io.Writer, g *pw.Graph) {
 	t := ui.Table{Headers: []string{"ID", "STATE", "FROM", "", "TO"}, Indent: 2}
 	for _, l := range g.Links {
 		on, op, in, ip := g.Node(l.OutNode), g.Port(l.OutPort), g.Node(l.InNode), g.Port(l.InPort)
@@ -358,8 +365,8 @@ func (a *App) printLinks(g *pw.Graph) {
 		}
 		t.Rows = append(t.Rows, []string{strconv.Itoa(l.ID), st, from, ui.S.Accent.Render("→"), to})
 	}
-	ui.Section(a.Out, fmt.Sprintf("Links (%d)", len(g.Links)))
-	fmt.Fprint(a.Out, t.Render())
+	ui.Section(w, fmt.Sprintf("Links (%d)", len(g.Links)))
+	fmt.Fprint(w, t.Render())
 }
 
 // ---------------------------------------------------------------- top

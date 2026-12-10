@@ -16,17 +16,40 @@ import (
 )
 
 func (a *App) tuiCmd() *cobra.Command {
-	return &cobra.Command{
+	var size, view string
+	c := &cobra.Command{
 		Use:   "tui",
 		Short: "Open the interactive terminal UI",
-		Args:  cobra.NoArgs,
+		Long: "Opens the TUI. --render WxH prints a single frame without a terminal (read-only),\n" +
+			"useful for screenshots and scripted checks.",
+		Example: `pipefire tui
+pipefire tui --render 120x40 --view mixer`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if size != "" {
+				if a.RenderTUI == nil {
+					return fmt.Errorf("TUI not available in this build")
+				}
+				var w, h int
+				if _, err := fmt.Sscanf(size, "%dx%d", &w, &h); err != nil || w < 1 || h < 1 {
+					return fmt.Errorf("--render wants WIDTHxHEIGHT, e.g. 120x40")
+				}
+				out, err := a.RenderTUI(a, w, h, view)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintln(a.Out, out)
+				return nil
+			}
 			if a.RunTUI == nil {
 				return fmt.Errorf("TUI not available in this build")
 			}
 			return a.RunTUI(a)
 		},
 	}
+	c.Flags().StringVar(&size, "render", "", "print one frame of WIDTHxHEIGHT and exit")
+	c.Flags().StringVar(&view, "view", "", "view for --render: overview, graph, mixer, devices, doctor, log")
+	return c
 }
 
 func (a *App) configCmd() *cobra.Command {
@@ -106,7 +129,7 @@ func (a *App) versionCmd() *cobra.Command {
 	}
 }
 
-// Main is the process entry point used by cmd/pipefire.
-func Main(runTUI func(*App) error) {
-	os.Exit(Execute(&App{RunTUI: runTUI}, os.Args[1:]))
+// Main is the process entry point.
+func Main(runTUI func(*App) error, renderTUI func(*App, int, int, string) (string, error)) {
+	os.Exit(Execute(&App{RunTUI: runTUI, RenderTUI: renderTUI}, os.Args[1:]))
 }

@@ -104,7 +104,7 @@ func NewStyles(p Palette) Styles {
 		Silver:   lipgloss.NewStyle().Foreground(c(p.Silver)),
 		Muted:    lipgloss.NewStyle().Foreground(c(p.Muted)),
 		Bold:     lipgloss.NewStyle().Bold(true),
-		Mark:     lipgloss.NewStyle().Foreground(c("#000000")).Background(c(p.Highlight)).Padding(0, 1),
+		Mark:     lipgloss.NewStyle().Foreground(c("#000000")).Background(c(p.Highlight)),
 		Line:     lipgloss.NewStyle().Foreground(c(p.Line)),
 	}
 }

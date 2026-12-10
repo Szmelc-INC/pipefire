@@ -4,8 +4,9 @@ package main
 
 import (
 	"github.com/sernik77/pipefire/internal/cli"
+	"github.com/sernik77/pipefire/internal/tui"
 )
 
 func main() {
-	cli.Main(nil)
+	cli.Main(tui.Run, tui.Render)
 }

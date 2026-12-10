@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -51,7 +52,7 @@ pipefire doctor --list`,
 			rep := a.runDoctor(cmd, !noTop)
 			out := doctorJSON{Before: rep}
 			if !a.JSON {
-				a.printReport(rep)
+				RenderReport(a.Out, rep)
 			}
 			if fix {
 				res, after, err := a.doctorFix(cmd, rep, dry)
@@ -62,7 +63,7 @@ pipefire doctor --list`,
 					if after != nil {
 						fmt.Fprintln(a.Out)
 						ui.Section(a.Out, "After repair")
-						a.printReport(*after)
+						RenderReport(a.Out, *after)
 					}
 				}
 				if after != nil {
@@ -138,33 +139,34 @@ func (a *App) doctorFix(cmd *cobra.Command, rep doctor.Report, dry bool) (*state
 	return res, &after, nil
 }
 
-func (a *App) printReport(rep doctor.Report) {
-	ui.Section(a.Out, "PipeFire doctor")
-	w := 0
+// RenderReport writes a doctor report.
+func RenderReport(w io.Writer, rep doctor.Report) {
+	ui.Section(w, "PipeFire doctor")
+	tw := 0
 	for _, c := range rep.Checks {
-		if l := len(c.Title); l > w {
-			w = l
+		if l := len(c.Title); l > tw {
+			tw = l
 		}
 	}
 	for _, c := range rep.Checks {
-		line := fmt.Sprintf("  %s %s  %s", ui.Glyph(c.Level), ui.S.Bold.Render(fmt.Sprintf("%-*s", w, c.Title)), c.Detail)
+		line := fmt.Sprintf("  %s %s  %s", ui.Glyph(c.Level), ui.S.Bold.Render(fmt.Sprintf("%-*s", tw, c.Title)), c.Detail)
 		if c.Fixable() {
 			line += " " + ui.S.Badge.Render("auto-fix")
 		}
-		a.printf("%s\n", line)
-		pad := strings.Repeat(" ", w+6)
+		fmt.Fprintf(w, "%s\n", line)
+		pad := strings.Repeat(" ", tw+6)
 		if c.Hint != "" && c.Level != ui.OK {
-			a.printf("%s%s\n", pad, ui.S.Muted.Render(c.Hint))
+			fmt.Fprintf(w, "%s%s\n", pad, ui.S.Muted.Render(c.Hint))
 		}
 		if c.FixCmd != "" && c.Level != ui.OK {
-			a.printf("%s%s %s\n", pad, ui.S.Silver.Render("fix:"), ui.S.Accent.Render(c.FixCmd))
+			fmt.Fprintf(w, "%s%s %s\n", pad, ui.S.Silver.Render("fix:"), ui.S.Accent.Render(c.FixCmd))
 		}
 	}
-	a.printf("\n  %s %d ok  %s %d warn  %s %d fail  %s %d info\n",
+	fmt.Fprintf(w, "\n  %s %d ok  %s %d warn  %s %d fail  %s %d info\n",
 		ui.Glyph(ui.OK), rep.Counts[ui.OK], ui.Glyph(ui.Warn), rep.Counts[ui.Warn],
 		ui.Glyph(ui.Fail), rep.Counts[ui.Fail], ui.Glyph(ui.Info), rep.Counts[ui.Info])
 	if n := len(rep.Fixes()); n > 0 {
-		a.printf("  %s\n", ui.S.Muted.Render(fmt.Sprintf("%s can be repaired automatically: pipefire doctor --fix", plural(n, "issue"))))
+		fmt.Fprintf(w, "  %s\n", ui.S.Muted.Render(fmt.Sprintf("%s can be repaired automatically: pipefire doctor --fix", plural(n, "issue"))))
 	}
 }
 

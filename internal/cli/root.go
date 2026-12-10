@@ -36,6 +36,8 @@ type App struct {
 
 	// RunTUI starts the interactive UI; nil means not available.
 	RunTUI func(a *App) error
+	// RenderTUI renders one headless TUI frame (tui --render).
+	RenderTUI func(a *App, w, h int, view string) (string, error)
 
 	Cfg     config.Config
 	CfgPath string
@@ -135,7 +137,7 @@ func (a *App) setup(cmd *cobra.Command) error {
 	ui.Setup(mode, ui.DefaultPalette().Merge(cfg.UI.Colors), outFile(a.Out))
 	if err != nil {
 		// `config` subcommands must still run to help fix a broken file.
-		if cmd.Name() != "config" && (cmd.Parent() == nil || cmd.Parent().Name() != "config") {
+		if cmd == nil || (cmd.Name() != "config" && (cmd.Parent() == nil || cmd.Parent().Name() != "config")) {
 			return err
 		}
 	}
@@ -150,6 +152,21 @@ func (a *App) setup(cmd *cobra.Command) error {
 		a.Init = initsys.New(a.Runner)
 	}
 	return nil
+}
+
+// Prepare loads configuration and builds the backend outside of cobra (used
+// by tests and embedders).
+func (a *App) Prepare() error {
+	if a.Out == nil {
+		a.Out = os.Stdout
+	}
+	if a.Err == nil {
+		a.Err = os.Stderr
+	}
+	if a.Now == nil {
+		a.Now = time.Now
+	}
+	return a.setup(nil)
 }
 
 // ctx returns a context bounded by the tool timeout.
