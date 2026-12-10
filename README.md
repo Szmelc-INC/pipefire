@@ -44,7 +44,7 @@ make install PREFIX=$HOME/.local     # system-wide: pkexec make install
 ```
 
 Runtime needs the stock PipeWire tools: `pw-dump` (required), `pw-link`, `pw-metadata`,
-`wpctl`, `pw-top` (optional; a missing tool only disables the features that use it).
+`wpctl`, `pw-top`, `pw-config` (optional; a missing tool only disables the features that use it).
 
 ## Quick tour
 

@@ -90,6 +90,9 @@ func TestCreateListShowRemove(t *testing.T) {
 	if _, err := os.Stat(dropIn("game")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("drop-in still present after remove")
 	}
+	if n := len(removedFiles(t)); n != 2 {
+		t.Fatalf("replace + remove in the same second must keep both backups, have %d", n)
+	}
 	if _, err := os.Stat(foreign); err != nil {
 		t.Fatal("foreign file was touched")
 	}
@@ -210,6 +213,9 @@ func TestApplyRevertsDropInWhenStackWontStart(t *testing.T) {
 	m := removedFiles(t)
 	if len(m) != 1 || !strings.HasSuffix(m[0], ".broken") {
 		t.Fatalf("broken drop-in not kept for inspection: %v", m)
+	}
+	if len(h.f.CallsWithPrefix("systemctl")) != 0 {
+		t.Fatal("systemctl must not be used without systemd")
 	}
 }
 

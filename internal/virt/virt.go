@@ -404,9 +404,13 @@ func Render(s Spec) ([]byte, error) {
 		}
 		w.open("capture.props = {")
 		w.kv("node.name", quote(capture))
-		if s.Mode == ModeSink {
+		// Passive links do not make the graph run: the side that is not
+		// the exposed device is passive in sink/source mode so idle devices
+		// can suspend; a bridge is an explicit forward and stays active.
+		switch s.Mode {
+		case ModeSink:
 			w.kv("media.class", quote("Audio/Sink"))
-		} else {
+		case ModeSource:
 			w.kv("node.passive", "true")
 		}
 		if s.From != "" {
@@ -419,9 +423,10 @@ func Render(s Spec) ([]byte, error) {
 		w.close("}")
 		w.open("playback.props = {")
 		w.kv("node.name", quote(playback))
-		if s.Mode == ModeSource {
+		switch s.Mode {
+		case ModeSource:
 			w.kv("media.class", quote("Audio/Source"))
-		} else {
+		case ModeSink:
 			w.kv("node.passive", "true")
 		}
 		if s.To != "" {

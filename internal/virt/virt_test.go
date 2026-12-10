@@ -59,6 +59,12 @@ func TestRenderLoopbackModes(t *testing.T) {
 	if strings.Contains(br, "media.class") {
 		t.Error("bridge mode exposes no device")
 	}
+	if strings.Contains(br, "node.passive") {
+		t.Error("a bridge must be active on both sides or no data flows")
+	}
+	if strings.Count(sink, "node.passive") != 1 || strings.Count(src, "node.passive") != 1 {
+		t.Error("sink/source mode: exactly the non-device side is passive")
+	}
 }
 
 func TestRenderFilterPresets(t *testing.T) {

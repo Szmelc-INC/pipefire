@@ -19,7 +19,7 @@ import (
 
 // toolConfig parses PipeWire config files; used to check a drop-in before
 // the daemon ever reads it.
-const toolConfig = "pw-config"
+const toolConfig = pw.ToolConfig
 
 // virtualJSON is the --json result of virtual create / remove.
 type virtualJSON struct {
@@ -63,8 +63,16 @@ func scanVirtual() ([]virt.Entry, error) {
 }
 
 // trashPath is where a replaced or removed drop-in is moved (never deleted).
-func (a *App) trashPath(file string) string {
-	return filepath.Join(paths.StateDir(), "removed", a.Now().Format("20060102-150405")+"-"+filepath.Base(file))
+// The name is unique, so a later backup never overwrites an earlier one.
+func (a *App) trashPath(file, suffix string) string {
+	base := filepath.Join(paths.StateDir(), "removed", a.Now().Format("20060102-150405")+"-"+filepath.Base(file))
+	p := base + suffix
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+			return p
+		}
+		p = fmt.Sprintf("%s.%d%s", base, i, suffix)
+	}
 }
 
 func (a *App) virtualCmd() *cobra.Command {
@@ -286,7 +294,7 @@ func (a *App) createVirtual(cmd *cobra.Command, s virt.Spec, o createOpts) error
 	var acts []state.Action
 	var backup string
 	if prev != nil {
-		backup = a.trashPath(out.Path)
+		backup = a.trashPath(out.Path, "")
 		acts = append(acts, state.Action{Desc: "back up the current drop-in", Cmd: "mv " + out.Path + " " + backup,
 			Run: func(context.Context) error { return paths.Move(out.Path, backup) }})
 	}
@@ -294,7 +302,7 @@ func (a *App) createVirtual(cmd *cobra.Command, s virt.Spec, o createOpts) error
 		Run: func(context.Context) error { return paths.WriteFile(out.Path, content, 0o644) }})
 	return a.runVirtual(cmd, out, acts, o.apply, func() error {
 		// Undo for a daemon that will not start with the new file.
-		q := a.trashPath(out.Path) + ".broken"
+		q := a.trashPath(out.Path, ".broken")
 		if err := paths.Move(out.Path, q); err != nil {
 			return err
 		}
@@ -404,6 +412,9 @@ func (a *App) runVirtual(cmd *cobra.Command, out *virtualJSON, acts []state.Acti
 	out.Reverted = true
 	if !a.JSON {
 		a.printf("%s %s\n", ui.Glyph(ui.Warn), "the stack did not start with the new drop-in; it was moved aside, restarting again")
+	}
+	if rerr := a.Init.ResetFailed(cmd.Context()); rerr != nil {
+		out.Notes = append(out.Notes, "systemctl reset-failed: "+pw.Translate(rerr).Summary)
 	}
 	r2, err2 := a.doRestart(cmd, nil, false, false, false)
 	if r2 != nil {
@@ -552,7 +563,7 @@ func (a *App) virtualRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			backup := a.trashPath(p)
+			backup := a.trashPath(p, "")
 			out := &virtualJSON{Op: "remove", DryRun: dry, Spec: s, Path: p, Validated: true}
 			acts := []state.Action{{Desc: "remove " + s.Summary() + " (backed up)", Cmd: "mv " + p + " " + backup,
 				Run: func(context.Context) error { return paths.Move(p, backup) }}}

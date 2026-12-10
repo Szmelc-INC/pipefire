@@ -30,7 +30,7 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
   mutation path is tested through `pw.FakeRunner` + `testdata/dump.json`.
 - `testdata/dump.json` is synthetic. Never commit a real `pw-dump` (it contains device
   names and Bluetooth MAC addresses).
-- All file writes go through `internal/paths` (`WriteFile`, `MkdirAll`, `Move`), which
+- All file writes go through `internal/paths` (`WriteFile`, `MkdirAll`, `Move`, `Remove`), which
   refuses anything outside the XDG config/state/cache homes. Do not call `os.WriteFile`
   elsewhere.
 - Every routing/default/profile/clock change goes through `state.Mutator` (snapshot
