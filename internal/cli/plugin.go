@@ -253,7 +253,7 @@ func (a *App) printReview(f *fetched, files map[string][]byte) {
 		a.printf("  %s %s: %s → %s\n", ui.S.Muted.Render("rule"), r.Name, r.MatchText(), r.Target)
 	}
 	for _, v := range f.m.Virtuals {
-		a.printf("  %s %s\n", ui.S.Muted.Render("virtual"), v.Summary())
+		a.printf("  %s %s: %s\n", ui.S.Muted.Render("virtual"), v.Name, v.Summary())
 	}
 	var ps []string
 	for p := range files {
