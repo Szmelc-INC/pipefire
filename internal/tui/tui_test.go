@@ -261,3 +261,23 @@ func TestSplitArgs(t *testing.T) {
 		t.Fatal("unterminated quote accepted")
 	}
 }
+
+// TestPaletteExecDoesNotRaceView runs palette commands off the UI goroutine
+// while View() renders, as the bubbletea runtime does. Run with -race.
+func TestPaletteExecDoesNotRaceView(t *testing.T) {
+	m, _, _ := setup(t)
+	m = press(t, m, "2")
+	done := make(chan struct{})
+	for i := 0; i < 2; i++ {
+		_, cmd := m.runPalette("clock")
+		go func() {
+			defer func() { done <- struct{}{} }()
+			_ = cmd()
+		}()
+	}
+	for i := 0; i < 50; i++ {
+		_ = m.View()
+	}
+	<-done
+	<-done
+}

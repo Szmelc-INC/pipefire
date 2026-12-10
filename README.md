@@ -17,8 +17,9 @@ replace PipeWire; it drives it.
 - Never lose your routing: every change takes a snapshot first; failures roll back by themselves.
 - Works with or without systemd: systemd user units, runit/s6/OpenRC/dinit supervisors, or plain processes.
 
-> Status: **Phase 1** of [DESIGN.md](DESIGN.md) (core, diagnostics, routing, snapshots, TUI).
-> See the [roadmap](#roadmap) for what is still to come.
+> Status: **Phase 1** of [DESIGN.md](DESIGN.md) (diagnostics, routing, snapshots, TUI), built on
+> an adapter over the stock PipeWire tools. The native protocol client and Phases 2–4 are still
+> to come; see the [roadmap](#roadmap).
 
 ## Install
 
@@ -160,9 +161,10 @@ client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind th
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done** |
+| 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done via the stock-tools adapter** |
+| 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | pending |
 | 2 | virtual sinks / loopbacks / filter-chain drop-ins, WirePlumber Lua hook injection, plugin "workshop" (`pipefire plugin …`), persistent routing rules | planned |
-| 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, native event stream (`pw-dump --monitor`) | planned |
+| 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, live event stream instead of polling | planned |
 | 4 | parametric EQ builder, LADSPA/LV2 templates, RTP/VBAN/AirPlay/ROC managers, Bluetooth codec forcing, WebUI | planned |
 
 ## Development

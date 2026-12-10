@@ -2,7 +2,7 @@ package cli
 
 import (
 	"bytes"
-	"os"
+	"sync"
 
 	"github.com/Szmelc-INC/pipefire/internal/doctor"
 	"github.com/Szmelc-INC/pipefire/internal/pw"
@@ -38,20 +38,22 @@ func (a *App) ColorMode() ui.ColorMode {
 	return ui.ColorMode(a.Cfg.UI.Color)
 }
 
+// execMu serialises in-process runs: cobra and the command tree share
+// package state, and palette commands can overlap.
+var execMu sync.Mutex
+
 // Exec runs a pipefire command line in-process and captures its output. The
 // TUI's command palette uses it, so every CLI command is available there.
-// Colour state is restored afterwards.
-func (a *App) Exec(args []string, color bool) (string, int) {
+// It inherits the caller's colour state and never changes it, so it is safe
+// to call from a goroutine while the TUI renders.
+func (a *App) Exec(args []string) (string, int) {
+	execMu.Lock()
+	defer execMu.Unlock()
 	var buf bytes.Buffer
 	sub := &App{
 		Out: &buf, Err: &buf, Runner: a.Runner, Init: a.Init, Now: a.Now, Procs: a.Procs,
-		cfgFlag: a.cfgFlag,
+		cfgFlag: a.cfgFlag, inheritStyle: true,
 	}
-	flag := "--no-color"
-	if color {
-		flag = "--color=always"
-	}
-	code := Execute(sub, append(append([]string{}, args...), flag))
-	ui.Setup(a.ColorMode(), a.Palette(), os.Stdout)
+	code := Execute(sub, append([]string{}, args...))
 	return buf.String(), code
 }

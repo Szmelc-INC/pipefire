@@ -3,6 +3,7 @@ package cli
 import (
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -11,7 +12,19 @@ import (
 
 var flagLine = regexp.MustCompile(`^(\s+)(\S.*?)(\s{2,})(.*)$`)
 
+// templateFuncs registers cobra's global template functions exactly once;
+// cobra keeps them in an unsynchronised package map.
+var templateFuncs sync.Once
+
 func installHelp(root *cobra.Command) {
+	templateFuncs.Do(registerTemplateFuncs)
+	root.SetUsageTemplate(usageTemplate)
+	root.SetHelpTemplate(`{{with (or .Long .Short)}}{{. | trimTrailingWhitespaces}}
+
+{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString}}{{end}}`)
+}
+
+func registerTemplateFuncs() {
 	cobra.AddTemplateFunc("heading", func(s string) string { return ui.S.Title.Render(s) })
 	cobra.AddTemplateFunc("cmd", func(s string) string { return ui.S.Accent.Render(s) })
 	cobra.AddTemplateFunc("muted", func(s string) string { return ui.S.Muted.Render(s) })
@@ -41,10 +54,6 @@ func installHelp(root *cobra.Command) {
 		}
 		return strings.Join(lines, "\n")
 	})
-	root.SetUsageTemplate(usageTemplate)
-	root.SetHelpTemplate(`{{with (or .Long .Short)}}{{. | trimTrailingWhitespaces}}
-
-{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString}}{{end}}`)
 }
 
 const usageTemplate = `{{heading "Usage"}}{{if .Runnable}}

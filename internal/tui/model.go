@@ -765,10 +765,10 @@ func (m Model) runPalette(line string) (tea.Model, tea.Cmd) {
 		m.syncContent()
 		return m, nil
 	}
-	a, color := m.a, m.color
+	a := m.a
 	m.flash(ui.Info, "running: %s", line)
 	return m, func() tea.Msg {
-		out, code := a.Exec(args, color)
+		out, code := a.Exec(args)
 		return execMsg{cmdline: line, out: out, code: code}
 	}
 }

@@ -46,6 +46,9 @@ type App struct {
 	Color   string
 	Timeout time.Duration
 	cfgFlag string
+	// inheritStyle makes Execute leave the global colour state alone; set
+	// for in-process runs from the TUI, which owns that state.
+	inheritStyle bool
 
 	B *pw.Backend
 }
@@ -127,14 +130,16 @@ func NewRoot(a *App) *cobra.Command {
 func (a *App) setup(cmd *cobra.Command) error {
 	cfg, path, err := config.Load(a.cfgFlag)
 	a.Cfg, a.CfgPath = cfg, path
-	mode := ui.ColorMode(cfg.UI.Color)
-	if a.Color != "" {
-		mode = ui.ColorMode(a.Color)
+	if !a.inheritStyle {
+		mode := ui.ColorMode(cfg.UI.Color)
+		if a.Color != "" {
+			mode = ui.ColorMode(a.Color)
+		}
+		if a.NoColor {
+			mode = ui.ColorNever
+		}
+		ui.Setup(mode, ui.DefaultPalette().Merge(cfg.UI.Colors), outFile(a.Out))
 	}
-	if a.NoColor {
-		mode = ui.ColorNever
-	}
-	ui.Setup(mode, ui.DefaultPalette().Merge(cfg.UI.Colors), outFile(a.Out))
 	if err != nil {
 		// `config` subcommands must still run to help fix a broken file.
 		if cmd == nil || (cmd.Name() != "config" && (cmd.Parent() == nil || cmd.Parent().Name() != "config")) {
@@ -201,7 +206,9 @@ func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, ar
 
 // Execute runs the CLI and returns the process exit code.
 func Execute(a *App, args []string) int {
-	earlyColor(args)
+	if !a.inheritStyle {
+		earlyColor(args)
+	}
 	root := NewRoot(a)
 	root.SetArgs(args)
 	err := root.Execute()
