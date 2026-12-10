@@ -1,0 +1,6 @@
+/bin/
+/dist/
+/result
+.claude/
+*.test
+*.out
