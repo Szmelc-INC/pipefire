@@ -48,6 +48,8 @@ type Client struct {
 
 	gmu     sync.RWMutex
 	globals map[uint32]Global
+	order   map[uint32]uint64 // arrival order, like pw-dump lists objects
+	nextOrd uint64
 }
 
 // Connect dials the PipeWire socket (see SocketCandidates), says hello and
@@ -59,7 +61,7 @@ func Connect(ctx context.Context, paths []string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{Conn: conn, globals: map[uint32]Global{}}
+	c := &Client{Conn: conn, globals: map[uint32]Global{}, order: map[uint32]uint64{}}
 	if err := conn.hello(ctx); err != nil {
 		conn.Close()
 		return nil, err
@@ -95,23 +97,34 @@ func (c *Client) registryEvent(op uint8, body Pod) {
 		g := Global{ID: uint32(id), Permissions: uint32(perms), Type: string(typ), Version: uint32(ver), Props: ParseDict(s[4])}
 		c.gmu.Lock()
 		c.globals[g.ID] = g
+		c.nextOrd++
+		c.order[g.ID] = c.nextOrd
 		c.gmu.Unlock()
 	case registryEvGlobalRemove:
 		c.gmu.Lock()
 		delete(c.globals, uint32(id))
+		delete(c.order, uint32(id))
 		c.gmu.Unlock()
 	}
 }
 
-// Globals returns the current registry, sorted by id.
+// Globals returns the current registry in the order the server announced it.
 func (c *Client) Globals() []Global {
+	type entry struct {
+		g   Global
+		ord uint64
+	}
 	c.gmu.RLock()
-	out := make([]Global, 0, len(c.globals))
-	for _, g := range c.globals {
-		out = append(out, g)
+	es := make([]entry, 0, len(c.globals))
+	for id, g := range c.globals {
+		es = append(es, entry{g, c.order[id]})
 	}
 	c.gmu.RUnlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	sort.Slice(es, func(i, j int) bool { return es[i].ord < es[j].ord })
+	out := make([]Global, len(es))
+	for i, e := range es {
+		out[i] = e.g
+	}
 	return out
 }
 

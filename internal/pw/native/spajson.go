@@ -38,10 +38,14 @@ func parseFloat(v string) (float64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	// pw-dump prints it through spa_json_format_float: a float rendered
-	// with "%f" (six decimals).
+	return dumpFloat(f), true
+}
+
+// dumpFloat is a number as pw-dump prints it (put_double): cast to float and
+// rendered by spa_json_format_float with "%f", i.e. six decimals.
+func dumpFloat(f float64) float64 {
 	out, _ := strconv.ParseFloat(strconv.FormatFloat(float64(float32(f)), 'f', 6, 32), 64)
-	return out, true
+	return out
 }
 
 func dumpProps(m map[string]string) map[string]any {

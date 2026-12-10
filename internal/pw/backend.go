@@ -73,6 +73,15 @@ func New(r Runner) *Backend {
 // DriverName is the active driver's name.
 func (b *Backend) DriverName() string { return b.D.Name() }
 
+// DriverDetail returns the active driver's name and, for the native driver,
+// the socket in use or why it fell back to the tools.
+func (b *Backend) DriverDetail() (name, detail string) {
+	if s, ok := b.D.(interface{ Status() (bool, string) }); ok {
+		_, detail = s.Status()
+	}
+	return b.D.Name(), detail
+}
+
 // Capabilities reports which tools are available.
 func (b *Backend) Capabilities() map[string]bool {
 	out := make(map[string]bool, len(AllTools))

@@ -344,9 +344,9 @@ func TestFallbackWhenNoDaemon(t *testing.T) {
 func TestSpaJSON(t *testing.T) {
 	cases := map[string]string{
 		`{ name = "x" level = 0.3 on = true off = null list = [ 1 2.5 a ] }`: `{"name":"x","level":0.3,"on":true,"off":"null","list":[1,2.5,"a"]}`,
-		`{ "name": "alsa_output.usb" }`: `{"name":"alsa_output.usb"}`,
-		`48000`:                         `48000`,
-		`# comment` + "\n" + `[ "a", b ]`: `["a","b"]`,
+		`{ "name": "alsa_output.usb" }`:                                      `{"name":"alsa_output.usb"}`,
+		`48000`:                                                              `48000`,
+		`# comment` + "\n" + `[ "a", b ]`:                                    `["a","b"]`,
 	}
 	for in, want := range cases {
 		if got := string(spaJSON(in)); got != want {

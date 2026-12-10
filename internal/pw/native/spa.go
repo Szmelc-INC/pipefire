@@ -169,9 +169,9 @@ func jsonValue(p Pod) any {
 	case Long:
 		return float64(v)
 	case Float:
-		return float64(v)
+		return dumpFloat(float64(v))
 	case Double:
-		return float64(v)
+		return dumpFloat(float64(v))
 	case String:
 		return string(v)
 	case Array:

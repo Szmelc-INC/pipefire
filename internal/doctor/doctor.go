@@ -107,6 +107,7 @@ var registry = []struct {
 	id string
 	fn checkFn
 }{
+	{"backend", checkBackend},
 	{"tools", checkTools},
 	{"socket", checkSocket},
 	{"daemon", checkDaemon},
@@ -163,14 +164,30 @@ func Run(env *Env) Report {
 	return rep
 }
 
+// checkBackend reports how PipeFire talks to PipeWire.
+func checkBackend(env *Env) []Check {
+	name, detail := env.B.DriverDetail()
+	switch {
+	case name == "native":
+		return []Check{{Title: "Backend", Level: ui.OK, Detail: "native PipeWire protocol · " + detail}}
+	case detail != "":
+		return []Check{{Title: "Backend", Level: ui.Info,
+			Detail: "stock tools; the native protocol is unavailable: " + detail,
+			FixCmd: "pipefire doctor --backend native"}}
+	}
+	return []Check{{Title: "Backend", Level: ui.OK, Detail: "stock tools (pw-dump, pw-link, pw-metadata, wpctl)"}}
+}
+
 func checkTools(env *Env) []Check {
 	caps := env.B.Capabilities()
+	native := env.B.DriverName() == "native"
 	var missing []string
 	for _, t := range pw.AllTools {
 		if caps[t.Name] {
 			continue
 		}
-		if t.Required {
+		// The native driver reads the graph itself; pw-dump is then optional.
+		if t.Required && !native {
 			return []Check{{
 				Title:  "PipeWire tools",
 				Level:  ui.Fail,
