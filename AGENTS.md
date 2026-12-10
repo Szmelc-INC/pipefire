@@ -1,0 +1,56 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository. The user's global rules win any
+conflict with this file.
+
+## Status
+
+Phase 1 of `DESIGN.md` is implemented (Go): adapter over the stock PipeWire tools, CLI,
+doctor, snapshots, init-agnostic restart, TUI. `README.md` documents what exists;
+`DESIGN.md` / `DESIGN-RAW.md` / `AGENTIC-NOTES.md` are the vision.
+
+## Commands
+
+```sh
+make build            # bin/pipefire
+make test / race      # full suite, headless, never touches the live graph
+make vet fmt fmt-check
+make completions      # regenerate completions/ (CI checks they are current)
+make render VIEW=mixer SIZE=120x40   # one read-only TUI frame from the live graph
+```
+
+Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After changing
+`go.mod`, run `go mod tidy && go mod vendor`; CI fails if vendor is out of sync.
+
+## Hard rules
+
+- **Never mutate the user's live audio graph from tests or while verifying.** Live use is
+  limited to read-only commands (`status`, `graph`, `device list`, `doctor` without
+  `--fix`, `clock` without flags, `services`, any `--dry-run`, `tui --render`). Every
+  mutation path is tested through `pw.FakeRunner` + `testdata/dump.json`.
+- `testdata/dump.json` is synthetic. Never commit a real `pw-dump` (it contains device
+  names and Bluetooth MAC addresses).
+- All file writes go through `internal/paths` (`WriteFile`, `MkdirAll`, `Move`), which
+  refuses anything outside the XDG config/state/cache homes. Do not call `os.WriteFile`
+  elsewhere.
+- Every routing/default/profile/clock change goes through `state.Mutator` (snapshot
+  first, rollback on failure). Volume and mute are deliberately exempt.
+- `systemctl` only when `initsys.Detect` returns `systemd`.
+
+## Architecture decisions (keep)
+
+- **Objects are stored by name, not id.** PipeWire reuses registry ids; snapshots key links
+  by `node.name` + `port.name`, devices by `device.name`. Resolve to ids right before a
+  call.
+- **One Runner interface for every external program.** `pw.ExecRunner` in production,
+  `pw.FakeRunner` in tests (canned output keyed by full command line, records calls).
+- **Checks are pure.** `doctor.Run(env)` reads only its `Env`; fixes are `state.Action`s the
+  caller runs through the mutator. New check = one function + a registry line + a test.
+- **CLI renderers take an `io.Writer`** (`RenderGraph`, `RenderLinks`, `RenderReport`) so the
+  TUI reuses them. The TUI's command palette runs real CLI commands in-process via
+  `App.Exec`, so new CLI commands appear in the TUI for free.
+- **TUI never blocks on a tool call.** Reads and mutations run as `tea.Cmd`s; `Update` only
+  applies results. Test through `Update`/`View` (see `internal/tui/tui_test.go`).
+- **Colours come from `ui.S`** (palette in `internal/ui`, overridable in config). Accent
+  `#105c5c`/`#1f8a8a`, danger `#750f0f`/`#b83a3a`, silver `#c0c0c0`, aquamarine only for
+  the cursor marker. No purple.
