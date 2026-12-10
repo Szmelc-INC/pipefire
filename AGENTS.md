@@ -6,7 +6,9 @@ conflict with this file.
 ## Status
 
 Phase 1 of `DESIGN.md` is implemented (Go): adapter over the stock PipeWire tools, CLI,
-doctor, snapshots, init-agnostic restart, TUI. `README.md` documents what exists;
+doctor, snapshots, init-agnostic restart, TUI. Phase 2a (virtual nodes) is done; in 2b the
+routing rules (WirePlumber hook) are done and the plugin workshop is in progress.
+`README.md` documents what exists;
 `DESIGN.md` / `DESIGN-RAW.md` / `AGENTIC-NOTES.md` are the vision.
 
 ## Commands
@@ -40,10 +42,24 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
   `60-pipefire-<name>.conf` with a `# pipefire-spec:` line are PipeFire's; never list,
   rewrite or remove anything else in `pipewire.conf.d`. Removal moves files to
   `$XDG_STATE_HOME/pipefire/removed`, never deletes.
+- Routing rules are WirePlumber 0.5 fragments rendered by `internal/wp` (pure). PipeFire
+  owns `wireplumber.conf.d/60-pipefire-hook.conf` (`# pipefire-hook:` line),
+  `61-pipefire-rule-NN-<name>.conf` (`# pipefire-rule:` line) and
+  `$XDG_CONFIG_HOME/wireplumber/pipefire/`; nothing else there. The hook script is loaded by
+  absolute path and must stay *wanted* (never *required*) so a broken script cannot stop
+  WirePlumber. Applying rules restarts only WirePlumber, without restoring snapshot links.
+  Smoke-test hook changes on a private PipeWire+WirePlumber (see below), never with `--apply`.
 - **Testing drop-ins against a real daemon:** loopback and filter-chain modules connect to
   the default remote `pipewire-0`, not to the daemon that loaded them. A private test
   daemon must run with its own `XDG_RUNTIME_DIR` *and* `PIPEWIRE_RUNTIME_DIR` (temp dir)
   and `core.name = pipewire-0`, or its streams appear in the user's live graph.
+- **Testing the WirePlumber hook:** run a private `wireplumber` next to that daemon with
+  temp `XDG_CONFIG_HOME`/`XDG_STATE_HOME`/`XDG_DATA_HOME`, an unreachable
+  `DBUS_SESSION_BUS_ADDRESS`, and a fragment that sets `hardware.audio`,
+  `hardware.bluetooth`, `hardware.video-capture`, `support.dbus` and
+  `support.reserve-device` to `disabled` in `main`. Otherwise it reserves the user's audio
+  devices. Use `support.null-audio-sink` nodes as targets and `pw-cat -p -a -P '{ … }' -
+  < /dev/zero` as streams; check `pw-link -l` and `WIREPLUMBER_DEBUG=s-linking:4`.
 
 ## Architecture decisions (keep)
 

@@ -76,6 +76,7 @@ func (a *App) doctorEnv(g *pw.Graph, dumpErr error, top []pw.TopRow) *doctor.Env
 	return &doctor.Env{
 		B: a.B, G: g, DumpErr: dumpErr, Top: top, Skip: skip,
 		Procs: a.procs(),
+		Rules: a.rulesInfo(),
 		Restart: func(names ...string) []state.Action {
 			ctx, cancel := context.WithTimeout(context.Background(), a.Timeout)
 			defer cancel()

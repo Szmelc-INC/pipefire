@@ -27,7 +27,7 @@ func TestParseDump(t *testing.T) {
 	if g.Core.Version != "1.6.12" || g.Core.Rate != 48000 || g.Core.Quantum != 1024 {
 		t.Fatalf("core: %+v", g.Core)
 	}
-	if len(g.Nodes) != 6 || len(g.Ports) != 11 || len(g.Links) != 3 || len(g.Devices) != 2 {
+	if len(g.Nodes) != 7 || len(g.Ports) != 11 || len(g.Links) != 3 || len(g.Devices) != 2 {
 		t.Fatalf("counts nodes=%d ports=%d links=%d devices=%d", len(g.Nodes), len(g.Ports), len(g.Links), len(g.Devices))
 	}
 	sink := g.Node(40)

@@ -525,7 +525,9 @@ func (a *App) doRestart(cmd *cobra.Command, names []string, clean, dry, noRestor
 		if g2, err := a.graph(cmd); err == nil {
 			ng = g2
 		}
-		actions, _ := state.RestorePlan(snap, ng, a.B)
+		// Streams a routing rule wins for are WirePlumber's to link; restoring
+		// their old links would undo the rule.
+		actions, _ := state.RestorePlan(exceptStreams(snap, ruleRoutedStreams(ng)), ng, a.B)
 		// Only links: profiles/levels/defaults are WirePlumber's to restore.
 		var linkActs []state.Action
 		for _, x := range actions {

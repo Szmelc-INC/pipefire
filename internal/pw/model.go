@@ -61,6 +61,8 @@ type Node struct {
 	Priority    int     `json:"priority_session,omitempty"`
 	Virtual     bool    `json:"virtual,omitempty"`
 	Managed     bool    `json:"pipefire_managed,omitempty"`
+	// Props holds every node property as a string (for rule matching).
+	Props map[string]string `json:"-"`
 }
 
 // Label returns the most human-friendly name of the node.
