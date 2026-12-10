@@ -36,18 +36,42 @@ var AllTools = []struct {
 	{ToolConfig, "syntax check of virtual node drop-ins", false},
 }
 
-// Backend performs operations against the PipeWire stack.
-type Backend struct {
-	R Runner
+// Driver performs graph reads and changes. Tools drives the stock pw-*
+// programs; the native package speaks the PipeWire protocol directly. Ids are
+// registry ids resolved from the graph the caller read last.
+type Driver interface {
+	// Name is "tools" or "native" (shown by status and doctor).
+	Name() string
+	Dump(ctx context.Context) (*Graph, error)
+	Link(ctx context.Context, outPort, inPort int) error
+	Unlink(ctx context.Context, linkID int) error
+	SetMetadata(ctx context.Context, name string, subject int, key, value, typ string) error
+	DeleteMetadata(ctx context.Context, name string, subject int, key string) error
+	SetMute(ctx context.Context, id int, mute bool) error
+	SetVolume(ctx context.Context, id int, vol float64) error
+	SetDefault(ctx context.Context, id int) error
+	SetProfile(ctx context.Context, deviceID, index int) error
 }
 
-// New returns a Backend using r, or the real ExecRunner when r is nil.
+// Backend performs operations against the PipeWire stack through a Driver.
+// R stays the runner for the programs no driver replaces (pw-top, pw-config,
+// systemctl, ...).
+type Backend struct {
+	R Runner
+	D Driver
+}
+
+// New returns a Backend on the stock tools, using r or the real ExecRunner
+// when r is nil.
 func New(r Runner) *Backend {
 	if r == nil {
 		r = ExecRunner{}
 	}
-	return &Backend{R: r}
+	return &Backend{R: r, D: Tools{R: r}}
 }
+
+// DriverName is the active driver's name.
+func (b *Backend) DriverName() string { return b.D.Name() }
 
 // Capabilities reports which tools are available.
 func (b *Backend) Capabilities() map[string]bool {
@@ -59,8 +83,53 @@ func (b *Backend) Capabilities() map[string]bool {
 }
 
 // Dump reads the whole registry.
-func (b *Backend) Dump(ctx context.Context) (*Graph, error) {
-	out, err := b.R.Run(ctx, ToolDump)
+func (b *Backend) Dump(ctx context.Context) (*Graph, error) { return b.D.Dump(ctx) }
+
+// Link connects an output port to an input port (registry ids).
+func (b *Backend) Link(ctx context.Context, outPort, inPort int) error {
+	return b.D.Link(ctx, outPort, inPort)
+}
+
+// Unlink destroys a link by registry id.
+func (b *Backend) Unlink(ctx context.Context, linkID int) error { return b.D.Unlink(ctx, linkID) }
+
+// SetMetadata writes key=value on subject in the named metadata object.
+func (b *Backend) SetMetadata(ctx context.Context, name string, subject int, key, value, typ string) error {
+	return b.D.SetMetadata(ctx, name, subject, key, value, typ)
+}
+
+// DeleteMetadata removes key on subject in the named metadata object.
+func (b *Backend) DeleteMetadata(ctx context.Context, name string, subject int, key string) error {
+	return b.D.DeleteMetadata(ctx, name, subject, key)
+}
+
+// SetMute sets the mute state of a node.
+func (b *Backend) SetMute(ctx context.Context, id int, mute bool) error {
+	return b.D.SetMute(ctx, id, mute)
+}
+
+// SetVolume sets the volume of a node (1.0 = 100%, cubic scale like wpctl).
+func (b *Backend) SetVolume(ctx context.Context, id int, vol float64) error {
+	return b.D.SetVolume(ctx, id, max(vol, 0))
+}
+
+// SetDefault makes a node the default sink or source.
+func (b *Backend) SetDefault(ctx context.Context, id int) error { return b.D.SetDefault(ctx, id) }
+
+// SetProfile switches a device to the profile with the given index.
+func (b *Backend) SetProfile(ctx context.Context, deviceID, index int) error {
+	return b.D.SetProfile(ctx, deviceID, index)
+}
+
+// Tools is the Driver over the stock PipeWire/WirePlumber programs.
+type Tools struct{ R Runner }
+
+// Name implements Driver.
+func (Tools) Name() string { return "tools" }
+
+// Dump reads the whole registry (pw-dump).
+func (t Tools) Dump(ctx context.Context) (*Graph, error) {
+	out, err := t.R.Run(ctx, ToolDump)
 	if err != nil {
 		return nil, err
 	}
@@ -68,61 +137,61 @@ func (b *Backend) Dump(ctx context.Context) (*Graph, error) {
 }
 
 // Link connects an output port to an input port (registry ids).
-func (b *Backend) Link(ctx context.Context, outPort, inPort int) error {
-	_, err := b.R.Run(ctx, ToolLink, strconv.Itoa(outPort), strconv.Itoa(inPort))
+func (t Tools) Link(ctx context.Context, outPort, inPort int) error {
+	_, err := t.R.Run(ctx, ToolLink, strconv.Itoa(outPort), strconv.Itoa(inPort))
 	return err
 }
 
 // Unlink destroys a link by registry id.
-func (b *Backend) Unlink(ctx context.Context, linkID int) error {
-	_, err := b.R.Run(ctx, ToolLink, "-d", strconv.Itoa(linkID))
+func (t Tools) Unlink(ctx context.Context, linkID int) error {
+	_, err := t.R.Run(ctx, ToolLink, "-d", strconv.Itoa(linkID))
 	return err
 }
 
 // SetMetadata writes key=value on subject in the named metadata object.
-func (b *Backend) SetMetadata(ctx context.Context, name string, subject int, key, value, typ string) error {
+func (t Tools) SetMetadata(ctx context.Context, name string, subject int, key, value, typ string) error {
 	args := []string{"-n", name, strconv.Itoa(subject), key, value}
 	if typ != "" {
 		args = append(args, typ)
 	}
-	_, err := b.R.Run(ctx, ToolMetadata, args...)
+	_, err := t.R.Run(ctx, ToolMetadata, args...)
 	return err
 }
 
 // DeleteMetadata removes key on subject in the named metadata object.
-func (b *Backend) DeleteMetadata(ctx context.Context, name string, subject int, key string) error {
-	_, err := b.R.Run(ctx, ToolMetadata, "-n", name, "-d", strconv.Itoa(subject), key)
+func (t Tools) DeleteMetadata(ctx context.Context, name string, subject int, key string) error {
+	_, err := t.R.Run(ctx, ToolMetadata, "-n", name, "-d", strconv.Itoa(subject), key)
 	return err
 }
 
 // SetMute sets the mute state of a node.
-func (b *Backend) SetMute(ctx context.Context, id int, mute bool) error {
+func (t Tools) SetMute(ctx context.Context, id int, mute bool) error {
 	v := "0"
 	if mute {
 		v = "1"
 	}
-	_, err := b.R.Run(ctx, ToolWpctl, "set-mute", strconv.Itoa(id), v)
+	_, err := t.R.Run(ctx, ToolWpctl, "set-mute", strconv.Itoa(id), v)
 	return err
 }
 
 // SetVolume sets the volume of a node (1.0 = 100%, cubic scale like wpctl).
-func (b *Backend) SetVolume(ctx context.Context, id int, vol float64) error {
+func (t Tools) SetVolume(ctx context.Context, id int, vol float64) error {
 	if vol < 0 {
 		vol = 0
 	}
-	_, err := b.R.Run(ctx, ToolWpctl, "set-volume", strconv.Itoa(id), strconv.FormatFloat(vol, 'f', 3, 64))
+	_, err := t.R.Run(ctx, ToolWpctl, "set-volume", strconv.Itoa(id), strconv.FormatFloat(vol, 'f', 3, 64))
 	return err
 }
 
 // SetDefault makes a node the default sink or source.
-func (b *Backend) SetDefault(ctx context.Context, id int) error {
-	_, err := b.R.Run(ctx, ToolWpctl, "set-default", strconv.Itoa(id))
+func (t Tools) SetDefault(ctx context.Context, id int) error {
+	_, err := t.R.Run(ctx, ToolWpctl, "set-default", strconv.Itoa(id))
 	return err
 }
 
 // SetProfile switches a device to the profile with the given index.
-func (b *Backend) SetProfile(ctx context.Context, deviceID, index int) error {
-	_, err := b.R.Run(ctx, ToolWpctl, "set-profile", strconv.Itoa(deviceID), strconv.Itoa(index))
+func (t Tools) SetProfile(ctx context.Context, deviceID, index int) error {
+	_, err := t.R.Run(ctx, ToolWpctl, "set-profile", strconv.Itoa(deviceID), strconv.Itoa(index))
 	return err
 }
 
