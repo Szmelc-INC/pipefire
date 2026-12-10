@@ -26,10 +26,10 @@ var AllTools = []struct {
 	Feature  string
 	Required bool
 }{
-	{ToolDump, "graph inspection (status, graph, devices, doctor)", true},
-	{ToolLink, "link / unlink", false},
-	{ToolMetadata, "defaults, clock settings, snapshots", false},
-	{ToolWpctl, "volume, mute, default device, profiles", false},
+	{ToolDump, "graph inspection with the tools backend", true},
+	{ToolLink, "link / unlink with the tools backend", false},
+	{ToolMetadata, "defaults and clock with the tools backend", false},
+	{ToolWpctl, "volume, mute, default device, profiles with the tools backend", false},
 	{ToolTop, "live DSP load and xruns (top)", false},
 	{ToolCli, "low-level object control", false},
 	{ToolJack, "JACK bridge for pro-audio apps", false},

@@ -5,9 +5,9 @@ conflict with this file.
 
 ## Status
 
-Phase 1 of `DESIGN.md` is implemented (Go): adapter over the stock PipeWire tools, CLI,
-doctor, snapshots, init-agnostic restart, TUI. Phase 2a (virtual nodes) and 2b (routing rules via a
-WirePlumber hook, plugin workshop) are done.
+Phases 1 (CLI, doctor, snapshots, init-agnostic restart, TUI), 1b (native PipeWire protocol
+client in pure Go, `internal/pw/native`), 2a (virtual nodes) and 2b (routing rules via a
+WirePlumber hook, plugin workshop) of `DESIGN.md` are done. Next: Phase 3.
 `README.md` documents what exists;
 `DESIGN.md` / `DESIGN-RAW.md` / `AGENTIC-NOTES.md` are the vision.
 
@@ -19,6 +19,8 @@ make test / race      # full suite, headless, never touches the live graph
 make vet fmt fmt-check
 make completions      # regenerate completions/ (CI checks they are current)
 make render VIEW=mixer SIZE=120x40   # one read-only TUI frame from the live graph
+make livecheck        # read-only: native dump must equal pw-dump on the live graph
+make smoke BACKEND=native|tools      # mutations on a private PipeWire+WirePlumber pair
 ```
 
 Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After changing
@@ -28,8 +30,9 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
 
 - **Never mutate the user's live audio graph from tests or while verifying.** Live use is
   limited to read-only commands (`status`, `graph`, `device list`, `doctor` without
-  `--fix`, `clock` without flags, `services`, any `--dry-run`, `tui --render`). Every
-  mutation path is tested through `pw.FakeRunner` + `testdata/dump.json`.
+  `--fix`, `clock` without flags, `services`, any `--dry-run`, `tui --render`, `make livecheck`). Every
+  mutation path is tested through `pw.FakeRunner` + `testdata/dump.json` (tools driver) or
+  the native fake server, and smoke-tested on a private daemon pair.
 - `testdata/dump.json` is synthetic. Never commit a real `pw-dump` (it contains device
   names and Bluetooth MAC addresses).
 - All file writes go through `internal/paths` (`WriteFile`, `MkdirAll`, `Move`, `Remove`), which
@@ -68,7 +71,31 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
   devices. Use `support.null-audio-sink` nodes as targets and `pw-cat -p -a -P '{ … }' -
   < /dev/zero` as streams; check `pw-link -l` and `WIREPLUMBER_DEBUG=s-linking:4`.
 
+- **Native protocol tests.** Unit tests use the in-process fake server
+  (`internal/pw/native/fake_test.go`), never a real socket. `livecheck` (build tag) may only
+  bind objects and enumerate params on the live graph; never add a mutation to it, and never
+  commit its output (device names, MACs). Changes are verified with
+  `scripts/smoke-private.sh`, which refuses to mutate unless pipefire reports the temp socket.
+  Never call `pipefire restart`/`reload` from it: they reach the user's init system.
+- **An injected Runner always gets the tools driver** (`cli.App.setup`); only a nil Runner
+  may select the native driver. Keep `TestInjectedRunnerNeverUsesNativeDriver` passing.
+- The socket is resolved like libpipewire (`native.SocketCandidates`): `PIPEWIRE_REMOTE`,
+  `-manager` first, `PIPEWIRE_RUNTIME_DIR` *instead of* `XDG_RUNTIME_DIR`, then
+  `/run/pipewire`. Do not "simplify" it; private test daemons depend on it.
+
 ## Architecture decisions (keep)
+
+- **Graph I/O goes through `pw.Driver`** (`pw.Tools` or `native.Driver`); `pw.Backend`
+  delegates. Both must produce the same `pw.Graph` from `pw.BuildGraph`: the native driver
+  converts values exactly like pw-dump prints them (`native/spajson.go`). Changes mirror
+  the tools: link-factory + `object.linger`, `default.configured.*` JSON metadata, Profile
+  `{index, save}`, volume/mute like WirePlumber's mixer-api (device `Route` with `save`,
+  else node `Props`, cubic).
+- **Native ids:** proxy ids are allocated like `pw_map` (sequential, reused only after the
+  server's `remove_id`). Before acting on a registry id the native driver compares the live
+  `object.serial` with the one from its last dump and re-resolves by name or fails with
+  ESTALE. Constants come from the libspa headers; check new ones with a C program, and
+  extend `testdata/golden.c` for new POD shapes.
 
 - **Objects are stored by name, not id.** PipeWire reuses registry ids; snapshots key links
   by `node.name` + `port.name`, devices by `device.name`. Resolve to ids right before a

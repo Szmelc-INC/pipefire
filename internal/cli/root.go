@@ -115,6 +115,8 @@ func NewRoot(a *App) *cobra.Command {
 	pf.StringVar(&a.cfgFlag, "config", "", "config file (default $XDG_CONFIG_HOME/pipefire/config.toml)")
 	pf.DurationVar(&a.Timeout, "timeout", 0, "timeout for each PipeWire call (default from config, 8s)")
 	pf.StringVar(&a.backendFlag, "backend", "", "auto, native (PipeWire protocol) or tools (pw-* programs); overrides config")
+	_ = root.RegisterFlagCompletionFunc("backend", cobra.FixedCompletions(
+		[]cobra.Completion{"auto", "native", "tools"}, cobra.ShellCompDirectiveNoFileComp))
 
 	root.AddGroup(
 		&cobra.Group{ID: gInspect, Title: "Inspect"},
