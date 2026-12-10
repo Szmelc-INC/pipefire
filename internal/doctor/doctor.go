@@ -13,10 +13,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sernik77/pipefire/internal/paths"
-	"github.com/sernik77/pipefire/internal/pw"
-	"github.com/sernik77/pipefire/internal/state"
-	"github.com/sernik77/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/paths"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/state"
+	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
 
 // Check is the outcome of one audit.

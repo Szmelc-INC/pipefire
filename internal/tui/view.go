@@ -9,10 +9,10 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/sernik77/pipefire/internal/cli"
-	"github.com/sernik77/pipefire/internal/pw"
-	"github.com/sernik77/pipefire/internal/state"
-	"github.com/sernik77/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/cli"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/state"
+	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
 
 // View implements tea.Model.

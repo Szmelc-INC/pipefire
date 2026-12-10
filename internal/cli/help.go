@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sernik77/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
 
 var flagLine = regexp.MustCompile(`^(\s+)(\S.*?)(\s{2,})(.*)$`)

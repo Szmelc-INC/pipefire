@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sernik77/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
 )
 
 type fakeProc struct {

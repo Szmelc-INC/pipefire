@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sernik77/pipefire/internal/pw"
-	"github.com/sernik77/pipefire/internal/state"
-	"github.com/sernik77/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/state"
+	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
 
 func env(t *testing.T) (*Env, *pw.FakeRunner) {

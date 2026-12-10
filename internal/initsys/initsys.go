@@ -21,9 +21,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sernik77/pipefire/internal/paths"
-	"github.com/sernik77/pipefire/internal/pw"
-	"github.com/sernik77/pipefire/internal/state"
+	"github.com/Szmelc-INC/pipefire/internal/paths"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/state"
 )
 
 // Kind is the detected init / service manager.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sernik77/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
 )
 
 // Mutator runs mutations snapshot-first. Every Apply:

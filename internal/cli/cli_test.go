@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sernik77/pipefire/internal/initsys"
-	"github.com/sernik77/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/initsys"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
 )
 
 type nopProc struct{}

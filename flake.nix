@@ -19,7 +19,7 @@
           # separate vendor hash is needed.
           vendorHash = null;
           env.CGO_ENABLED = 0;
-          ldflags = [ "-s" "-w" "-X github.com/sernik77/pipefire/internal/cli.Version=${version}" ];
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/pipefire/internal/cli.Version=${version}" ];
           nativeBuildInputs = [ pkgs.installShellFiles pkgs.makeWrapper ];
           postInstall = ''
             # PipeFire drives the stock PipeWire tools (pw-dump, pw-link, wpctl, ...).
@@ -34,7 +34,7 @@
           '';
           meta = with pkgs.lib; {
             description = "Control plane, router and self-healing doctor for PipeWire + WirePlumber";
-            homepage = "https://github.com/sernik77/pipefire";
+            homepage = "https://github.com/Szmelc-INC/pipefire";
             license = licenses.mit;
             mainProgram = "pipefire";
             platforms = platforms.linux;

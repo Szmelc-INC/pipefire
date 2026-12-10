@@ -1,4 +1,4 @@
-module github.com/sernik77/pipefire
+module github.com/Szmelc-INC/pipefire
 
 go 1.26
 

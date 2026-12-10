@@ -7,7 +7,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc='Control plane, router and self-healing doctor for PipeWire + WirePlumber (CLI + TUI)'
 arch=('x86_64' 'aarch64')
-url='https://github.com/sernik77/pipefire'
+url='https://github.com/Szmelc-INC/pipefire'
 license=('MIT')
 depends=('glibc' 'pipewire' 'wireplumber')
 makedepends=('git' 'go')
@@ -37,7 +37,7 @@ build() {
   cd "$pkgname"
   export CGO_ENABLED=0
   export GOFLAGS="-trimpath -mod=vendor"
-  go build -ldflags="-s -w -X github.com/sernik77/pipefire/internal/cli.Version=$pkgver" -o pipefire .
+  go build -ldflags="-s -w -X github.com/Szmelc-INC/pipefire/internal/cli.Version=$pkgver" -o pipefire .
 }
 
 check() {

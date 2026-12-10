@@ -12,8 +12,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/sernik77/pipefire/internal/paths"
-	"github.com/sernik77/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/paths"
+	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
 
 // Config is the whole configuration file.

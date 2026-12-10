@@ -3,8 +3,8 @@
 package main
 
 import (
-	"github.com/sernik77/pipefire/internal/cli"
-	"github.com/sernik77/pipefire/internal/tui"
+	"github.com/Szmelc-INC/pipefire/internal/cli"
+	"github.com/Szmelc-INC/pipefire/internal/tui"
 )
 
 func main() {

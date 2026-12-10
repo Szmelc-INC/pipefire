@@ -12,9 +12,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/sernik77/pipefire/internal/cli"
-	"github.com/sernik77/pipefire/internal/initsys"
-	"github.com/sernik77/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/cli"
+	"github.com/Szmelc-INC/pipefire/internal/initsys"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
 )
 
 type nopProc struct{}

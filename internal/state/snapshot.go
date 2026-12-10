@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sernik77/pipefire/internal/paths"
-	"github.com/sernik77/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/paths"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
 )
 
 // SchemaVersion is bumped on incompatible snapshot format changes.

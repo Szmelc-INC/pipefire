@@ -1,6 +1,6 @@
 # 🔥 PipeFire
 
-[![CI](https://github.com/sernik77/pipefire/actions/workflows/ci.yml/badge.svg)](https://github.com/sernik77/pipefire/actions/workflows/ci.yml)
+[![CI](https://github.com/Szmelc-INC/pipefire/actions/workflows/ci.yml/badge.svg)](https://github.com/Szmelc-INC/pipefire/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-105c5c.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/go-1.26%2B-1f8a8a.svg)
 ![PipeWire](https://img.shields.io/badge/PipeWire-1.x-c0c0c0.svg)
@@ -25,14 +25,14 @@ replace PipeWire; it drives it.
 **Arch Linux** (from the repo):
 
 ```sh
-git clone https://github.com/sernik77/pipefire && cd pipefire/packaging && makepkg -si
+git clone https://github.com/Szmelc-INC/pipefire && cd pipefire/packaging && makepkg -si
 ```
 
 **Nix:**
 
 ```sh
-nix run github:sernik77/pipefire -- status
-nix profile install github:sernik77/pipefire
+nix run github:Szmelc-INC/pipefire -- status
+nix profile install github:Szmelc-INC/pipefire
 ```
 
 **From source** (Go 1.26+):

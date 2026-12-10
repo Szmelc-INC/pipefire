@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sernik77/pipefire/internal/doctor"
-	"github.com/sernik77/pipefire/internal/pw"
-	"github.com/sernik77/pipefire/internal/state"
-	"github.com/sernik77/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/doctor"
+	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/state"
+	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
 
 type contextT = context.Context
