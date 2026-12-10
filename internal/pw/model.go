@@ -1,6 +1,7 @@
 package pw
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -370,6 +371,45 @@ func (g *Graph) FindNode(q string) (*Node, error) {
 		names = append(names, fmt.Sprintf("%d (%s)", n.ID, n.Name))
 	}
 	return nil, &AmbiguousError{Kind: "node", Query: q, Candidates: names}
+}
+
+// FindNodeFiltered is FindNode, but when the query is ambiguous it narrows the
+// candidates with keep, then prefers sinks/sources over streams. It resolves
+// "ATH" to the headphone sink when the other matches cannot take the link.
+func (g *Graph) FindNodeFiltered(q string, keep func(*Node) bool) (*Node, error) {
+	n, err := g.FindNode(q)
+	var amb *AmbiguousError
+	if err == nil || !errors.As(err, &amb) {
+		return n, err
+	}
+	lq := strings.ToLower(strings.TrimSpace(q))
+	var cands []*Node
+	for _, n := range g.Nodes {
+		if !keep(n) {
+			continue
+		}
+		for _, s := range []string{n.Name, n.Description, n.Nick, n.AppName} {
+			if s != "" && strings.Contains(strings.ToLower(s), lq) {
+				cands = append(cands, n)
+				break
+			}
+		}
+	}
+	if len(cands) > 1 {
+		var dev []*Node
+		for _, c := range cands {
+			if c.IsAudioDevice() {
+				dev = append(dev, c)
+			}
+		}
+		if len(dev) > 0 {
+			cands = dev
+		}
+	}
+	if len(cands) == 1 {
+		return cands[0], nil
+	}
+	return nil, err
 }
 
 // FindPort resolves "node:port" (port name, alias or channel) or a port id.
