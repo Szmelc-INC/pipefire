@@ -54,7 +54,7 @@ func (h *harness) run(args ...string) int {
 		Init:  &initsys.Manager{R: h.f, P: nopProc{}, Sleep: func(time.Duration) {}},
 		Procs: func() []string { return nil },
 	}
-	return Execute(app, append(args, "--no-color"))
+	return Execute(app, append([]string{"--no-color"}, args...))
 }
 
 func (h *harness) mustContain(s ...string) {
@@ -287,5 +287,30 @@ func TestCompletion(t *testing.T) {
 		if code := h.run("completion", sh); code != 0 || h.out.Len() < 100 {
 			t.Fatalf("%s completion failed", sh)
 		}
+	}
+}
+
+func TestParseVolume(t *testing.T) {
+	cases := map[string]float64{"50%": 0.5, "0.25": 0.25, "+10%": 0.6, "10%+": 0.6, "10%-": 0.4, "-10%": 0.4, "-90%": 0}
+	for in, want := range cases {
+		got, err := parseVolume(in, 0.5)
+		if err != nil || got < want-1e-9 || got > want+1e-9 {
+			t.Errorf("parseVolume(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"loud", "", "NaN", "151%"} {
+		if _, err := parseVolume(bad, 0.5); err == nil {
+			t.Errorf("parseVolume(%q) accepted", bad)
+		}
+	}
+	h := newHarness(t)
+	if code := h.run("volume", "@sink", "10%-"); code != 0 {
+		t.Fatalf("exit %d %s", code, h.err)
+	}
+	if len(h.f.CallsWithPrefix("wpctl set-volume 40 0.400")) != 1 {
+		t.Fatalf("calls %v", h.f.Calls)
+	}
+	if code := h.run("volume", "@sink", "--", "-10%"); code != 0 {
+		t.Fatalf("-- -10%% failed: %s", h.err)
 	}
 }

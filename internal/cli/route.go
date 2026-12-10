@@ -276,16 +276,21 @@ pipefire unlink --id 202 --id 203`,
 func parseVolume(s string, cur float64) (float64, error) {
 	s = strings.TrimSpace(s)
 	rel := 0
-	if strings.HasPrefix(s, "+") {
+	switch {
+	case strings.HasPrefix(s, "+"):
 		rel, s = 1, s[1:]
-	} else if strings.HasPrefix(s, "-") {
+	case strings.HasPrefix(s, "-"):
 		rel, s = -1, s[1:]
+	case strings.HasSuffix(s, "+"): // wpctl style: 5%+
+		rel, s = 1, s[:len(s)-1]
+	case strings.HasSuffix(s, "-"): // wpctl style: 5%- (no flag clash)
+		rel, s = -1, s[:len(s)-1]
 	}
 	pct := strings.HasSuffix(s, "%")
 	s = strings.TrimSuffix(s, "%")
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0, fmt.Errorf("bad volume %q: use 50%%, 0.5, +5%% or -5%%", s)
+		return 0, fmt.Errorf("bad volume %q: use 50%%, 0.5, +5%% or 5%%-", s)
 	}
 	if pct {
 		v /= 100
@@ -309,11 +314,13 @@ func (a *App) volumeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "volume <node> [level]",
 		Aliases: []string{"vol"},
-		Short:   "Show or set a node volume (50%, 0.5, +5%, -5%)",
-		Long:    "Volume and mute are instantly reversible, so they do not take snapshots.",
+		Short:   "Show or set a node volume (50%, 0.5, +5%, 5%-)",
+		Long: "Levels: 50%, 0.5, +5% / 5%+ (up), 5%- or -- -5% (down; a bare -5% looks like a flag).\n" +
+			"Volume and mute are instantly reversible, so they do not take snapshots.",
 		Example: `pipefire volume Firefox
 pipefire volume @sink 40%
-pipefire vol "Built-in Audio Analog Stereo" +5%`,
+pipefire vol "Built-in Audio Analog Stereo" +5%
+pipefire vol @sink 5%-`,
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: a.completeNodes,
 		RunE: func(cmd *cobra.Command, args []string) error {
