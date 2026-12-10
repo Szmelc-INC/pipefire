@@ -193,6 +193,11 @@ func Remove(path string) error {
 // PipeWireDropInDir is the user's pipewire.conf.d drop-in directory.
 func PipeWireDropInDir() string { return filepath.Join(PipeWireUserDir(), "pipewire.conf.d") }
 
+// WirePlumberDropInDir is the user's wireplumber.conf.d fragment directory.
+func WirePlumberDropInDir() string {
+	return filepath.Join(WirePlumberUserDir(), "wireplumber.conf.d")
+}
+
 // Move renames src to dst; both ends must pass the guard.
 func Move(src, dst string) error {
 	if err := Guard(src); err != nil {

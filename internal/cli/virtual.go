@@ -316,10 +316,16 @@ func (a *App) createVirtual(cmd *cobra.Command, s virt.Spec, o createOpts) error
 
 // checkDropIn parses content with pw-config before it goes live.
 func (a *App) checkDropIn(ctx context.Context, name string, content []byte) error {
+	return a.checkConf(ctx, virt.FileName(name), content)
+}
+
+// checkConf parses any SPA-JSON config file (PipeWire drop-in or WirePlumber
+// fragment) with pw-config; base names the temporary copy.
+func (a *App) checkConf(ctx context.Context, base string, content []byte) error {
 	if !a.Runner.Has(toolConfig) {
 		return nil
 	}
-	tmp := filepath.Join(paths.CacheHome(), paths.App, "check-"+virt.FileName(name))
+	tmp := filepath.Join(paths.CacheHome(), paths.App, "check-"+base)
 	if err := paths.WriteFile(tmp, content, 0o600); err != nil {
 		return err
 	}

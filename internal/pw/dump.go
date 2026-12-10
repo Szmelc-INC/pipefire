@@ -86,6 +86,12 @@ func ParseDump(data []byte) (*Graph, error) {
 				Priority:    propInt(p, "priority.session"),
 				Virtual:     propBool(p, "node.virtual") || propStr(p, "factory.name") == "support.null-audio-sink",
 				Managed:     propBool(p, "pipefire.managed"),
+				Props:       make(map[string]string, len(p)),
+			}
+			for k, v := range p {
+				if s := anyStr(v); s != "" {
+					n.Props[k] = s
+				}
 			}
 			if info.Error != nil {
 				n.Error = *info.Error

@@ -17,6 +17,7 @@ import (
 	"github.com/Szmelc-INC/pipefire/internal/pw"
 	"github.com/Szmelc-INC/pipefire/internal/state"
 	"github.com/Szmelc-INC/pipefire/internal/ui"
+	"github.com/Szmelc-INC/pipefire/internal/wp"
 )
 
 // Check is the outcome of one audit.
@@ -46,6 +47,19 @@ type Env struct {
 	// restart-based fixes.
 	Restart func(names ...string) []state.Action
 	Skip    map[string]bool
+	// Rules is the state of PipeFire's routing rules; nil skips the check.
+	Rules *RulesInfo
+}
+
+// RulesInfo describes the routing rules and their WirePlumber hook.
+type RulesInfo struct {
+	Rules         []wp.Rule
+	Unreadable    []string // rule files that do not parse
+	HookInstalled bool
+	HookCurrent   bool
+	HookForeign   bool // the hook file exists but is not PipeFire's
+	// Sync (re)installs the hook; prepared by the caller, run only by --fix.
+	Sync []state.Action
 }
 
 // Report is a full doctor run.
@@ -108,6 +122,7 @@ var registry = []struct {
 	{"link-errors", checkLinkErrors},
 	{"bluetooth-profile", checkBluetooth},
 	{"xruns", checkXruns},
+	{"routing-rules", checkRules},
 }
 
 // IDs returns every check id in run order.
@@ -625,6 +640,60 @@ func UserProcs() []string {
 		b, err := os.ReadFile("/proc/" + de.Name() + "/comm")
 		if err == nil {
 			out = append(out, strings.TrimSpace(string(b)))
+		}
+	}
+	return out
+}
+
+// checkRules audits PipeFire's routing rules and their WirePlumber hook.
+func checkRules(env *Env) []Check {
+	ri := env.Rules
+	if ri == nil || (len(ri.Rules) == 0 && len(ri.Unreadable) == 0 && !ri.HookInstalled) {
+		return nil
+	}
+	const title = "Routing rules"
+	var out []Check
+	switch {
+	case ri.HookForeign:
+		out = append(out, Check{Title: title, Level: ui.Warn,
+			Detail: "the routing hook file exists but was not written by PipeFire; rules are not applied",
+			Hint:   "move wireplumber.conf.d/" + wp.HookFile + " away", FixCmd: "pipefire rule sync --apply"})
+	case len(ri.Rules) == 0 && len(ri.Unreadable) == 0:
+		out = append(out, Check{Title: title, Level: ui.Info,
+			Detail: "the routing hook is installed but there are no rules", FixCmd: "pipefire rule sync --apply"})
+	case !ri.HookInstalled || !ri.HookCurrent:
+		what := "missing"
+		if ri.HookInstalled {
+			what = "outdated"
+		}
+		c := Check{Title: title, Level: ui.Warn,
+			Detail: fmt.Sprintf("%d rule(s) but the WirePlumber hook is %s; they are not applied", len(ri.Rules), what),
+			FixCmd: "pipefire rule sync --apply"}
+		if len(ri.Sync) > 0 {
+			c.Fixes = append(c.Fixes, ri.Sync...)
+			if env.Restart != nil {
+				c.Fixes = append(c.Fixes, env.Restart("wireplumber")...)
+			}
+		}
+		out = append(out, c)
+	default:
+		out = append(out, Check{Title: title, Level: ui.OK, Detail: fmt.Sprintf("%d rule(s), hook current", len(ri.Rules))})
+	}
+	if len(ri.Unreadable) > 0 {
+		out = append(out, Check{Title: title, Level: ui.Warn,
+			Detail: "unreadable rule files (ignored by PipeFire, still loaded by WirePlumber): " + strings.Join(ri.Unreadable, ", "),
+			Hint:   "fix or move them; `pipefire rule list` shows the error"})
+	}
+	if env.G != nil {
+		var absent []string
+		for _, r := range ri.Rules {
+			if env.G.NodeByName(r.Target) == nil {
+				absent = append(absent, r.Name+" → "+r.Target)
+			}
+		}
+		if len(absent) > 0 {
+			out = append(out, Check{Title: title, Level: ui.Info,
+				Detail: "targets not in the graph (rules skipped until they appear): " + strings.Join(absent, ", ")})
 		}
 	}
 	return out

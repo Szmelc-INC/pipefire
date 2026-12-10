@@ -69,6 +69,9 @@ pipefire create sink stream-mix -d "Stream mix"           # persistent virtual s
 pipefire create filter quiet --preset gain --gain -12 --apply
 pipefire virtual list                      # live or pending restart
 
+pipefire rule add music --app Spotify --to "USB DAC" --apply   # persistent routing rule
+pipefire rule test                         # which rule routes each live stream
+
 pipefire snapshot list
 pipefire snapshot restore --dry-run        # what would change
 pipefire reload                            # restart WirePlumber only, re-create links
@@ -110,6 +113,49 @@ pinned to the node's `node.name`; `@sink`/`@source` (or no `--to`) follow whatev
 default device is at the time. Only files PipeFire wrote are
 listed or removed, and removal moves them to `$XDG_STATE_HOME/pipefire/removed`.
 
+## Routing rules
+
+A rule sends every stream whose properties match to a fixed node: now, for streams that
+start later, and after every restart. PipeFire installs one Lua hook into WirePlumber 0.5
+(`select-target`, after the stock `find-defined-target`) and writes one fragment per rule:
+
+```
+$XDG_CONFIG_HOME/wireplumber/pipefire/route.lua                      the hook (PipeFire's copy)
+$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/60-pipefire-hook.conf  loads it
+$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/61-pipefire-rule-NN-<name>.conf
+```
+
+```sh
+pipefire rule add music --app Spotify --to alsa_output.usb-dac.analog-stereo
+pipefire rule add browsers --binary 'firefox*' --to Headphones --priority 10
+pipefire rule add calls --role Communication --to headset --apply
+pipefire rule add obs --match 'node.name=~^OBS' --to stream-mix
+pipefire rule list                         # load order, target present?, streams routed now
+pipefire rule test [stream]                # read-only: which rule wins for each stream
+pipefire rule remove music --apply
+pipefire rule sync --apply                 # after upgrading PipeFire: refresh the hook
+```
+
+- **Matching:** `--app` (`application.name`), `--binary` (`application.process.binary`),
+  `--role` (`media.role`), `--class` (`media.class`), `--node` (`node.name`) and
+  `--match key=value` for any property. All must match. A value is exact, a glob (`*`,
+  `?`, whole value), or `~regex`.
+- **Who wins:** an app's own target and a stream you moved by hand in a mixer (WirePlumber
+  remembers that move) win over rules. Among rules, the lowest `--priority` (0–99, default
+  50), then the name, goes first. A rule whose target is missing (an unplugged headset) is
+  skipped, and the default device is used until the target comes back.
+- **Applying:** rules load when WirePlumber starts. `--apply` restarts only WirePlumber.
+  PipeWire and the audio keep running, and existing streams are re-routed. Links from the
+  pre-restart snapshot are deliberately not restored, because they would pin streams to
+  their old targets. If WirePlumber does not come back, the change is moved aside
+  (`*.broken`) and WirePlumber restarts again.
+- **Safety:** the script is *wanted*, not *required*, by a required virtual feature. A
+  script that fails to load is logged and ignored, and WirePlumber keeps routing with its
+  stock hooks. Each fragment is checked with `pw-config` before it is written. Versions
+  older than 0.5 are refused.
+- `pipefire doctor` reports a missing or outdated hook (fixable), unreadable rule files
+  and rules whose target is absent.
+
 ## TUI
 
 `pipefire` (or `pipefire tui`) opens six views: **overview**, **graph**, **mixer**,
@@ -139,6 +185,8 @@ listed or removed, and removal moves them to `$XDG_STATE_HOME/pipefire/removed`.
   they skip snapshots.
 - **Drop-ins, not system config.** Virtual nodes are user drop-ins that PipeFire owns by
   file name and an embedded spec line; anything else in `pipewire.conf.d` is never touched.
+  Routing rules follow the same rule in `wireplumber.conf.d` (`60-pipefire-hook.conf`,
+  `61-pipefire-rule-*.conf` with a marker line); other fragments are never touched.
 - **No init lock-in.** `systemctl` is used only when systemd is the running user manager.
   Supervised processes are signalled and left to their supervisor; free-standing ones are
   respawned with their original command line.
@@ -182,6 +230,7 @@ internal/state      snapshots (name-keyed), restore planner, snapshot-first muta
 internal/doctor     checks + fix plans (pure functions of an Env)
 internal/initsys    init detection, per-service restart strategies
 internal/virt       virtual node specs → pipewire.conf.d drop-ins (pure render/parse)
+internal/wp         routing rules → wireplumber.conf.d fragments + embedded Lua hook (pure)
 internal/paths      XDG paths + write guard
 internal/config     TOML config
 internal/cli        cobra commands, coloured grouped help
@@ -201,7 +250,8 @@ client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind th
 | 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done via the stock-tools adapter** |
 | 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | pending |
 | 2a | virtual sinks / sources / loopbacks / filter-chain drop-ins (`pipefire create`, `pipefire virtual`) | **done** |
-| 2b | WirePlumber Lua hook injection, persistent routing rules, plugin "workshop" (`pipefire plugin …`) | planned |
+| 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`) | **done** |
+| 2c | plugin "workshop" (`pipefire plugin …`): Git-pinned WirePlumber scripts and config fragments | planned |
 | 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, live event stream instead of polling | planned |
 | 4 | parametric EQ builder, LADSPA/LV2 templates, RTP/VBAN/AirPlay/ROC managers, Bluetooth codec forcing, WebUI | planned |
 

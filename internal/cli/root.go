@@ -121,7 +121,7 @@ func NewRoot(a *App) *cobra.Command {
 	}
 	add(gInspect, a.statusCmd(), a.graphCmd(), a.topCmd(), a.deviceCmd())
 	add(gRoute, a.linkCmd(), a.unlinkCmd(), a.volumeCmd(), a.muteCmd(), a.defaultCmd(), a.clockCmd(),
-		a.createCmd(), a.virtualCmd())
+		a.createCmd(), a.virtualCmd(), a.ruleCmd())
 	add(gRepair, a.doctorCmd(), a.snapshotCmd(), a.servicesCmd(), a.reloadCmd(), a.restartCmd())
 	add(gSetup, a.tuiCmd(), a.configCmd(), a.versionCmd())
 	root.SetHelpCommandGroupID(gSetup)
