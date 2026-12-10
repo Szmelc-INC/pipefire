@@ -36,6 +36,14 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
 - Every routing/default/profile/clock change goes through `state.Mutator` (snapshot
   first, rollback on failure). Volume and mute are deliberately exempt.
 - `systemctl` only when `initsys.Detect` returns `systemd`.
+- Virtual nodes are drop-ins rendered by `internal/virt` (pure). Only files named
+  `60-pipefire-<name>.conf` with a `# pipefire-spec:` line are PipeFire's; never list,
+  rewrite or remove anything else in `pipewire.conf.d`. Removal moves files to
+  `$XDG_STATE_HOME/pipefire/removed`, never deletes.
+- **Testing drop-ins against a real daemon:** loopback and filter-chain modules connect to
+  the default remote `pipewire-0`, not to the daemon that loaded them. A private test
+  daemon must run with its own `XDG_RUNTIME_DIR` *and* `PIPEWIRE_RUNTIME_DIR` (temp dir)
+  and `core.name = pipewire-0`, or its streams appear in the user's live graph.
 
 ## Architecture decisions (keep)
 

@@ -45,7 +45,9 @@ type App struct {
 	NoColor bool
 	Color   string
 	Timeout time.Duration
-	cfgFlag string
+	// ReadyTimeout bounds the wait for the stack after a restart (default 15s).
+	ReadyTimeout time.Duration
+	cfgFlag      string
 	// inheritStyle makes Execute leave the global colour state alone; set
 	// for in-process runs from the TUI, which owns that state.
 	inheritStyle bool
@@ -118,7 +120,8 @@ func NewRoot(a *App) *cobra.Command {
 		}
 	}
 	add(gInspect, a.statusCmd(), a.graphCmd(), a.topCmd(), a.deviceCmd())
-	add(gRoute, a.linkCmd(), a.unlinkCmd(), a.volumeCmd(), a.muteCmd(), a.defaultCmd(), a.clockCmd())
+	add(gRoute, a.linkCmd(), a.unlinkCmd(), a.volumeCmd(), a.muteCmd(), a.defaultCmd(), a.clockCmd(),
+		a.createCmd(), a.virtualCmd())
 	add(gRepair, a.doctorCmd(), a.snapshotCmd(), a.servicesCmd(), a.reloadCmd(), a.restartCmd())
 	add(gSetup, a.tuiCmd(), a.configCmd(), a.versionCmd())
 	root.SetHelpCommandGroupID(gSetup)

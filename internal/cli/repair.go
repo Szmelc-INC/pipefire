@@ -441,11 +441,30 @@ type restartJSON struct {
 }
 
 func (a *App) restartFlow(cmd *cobra.Command, names []string, clean, dry, noRestore bool) error {
+	out, err := a.doRestart(cmd, names, clean, dry, noRestore)
+	if a.JSON && out != nil {
+		if err != nil && out.Error == "" {
+			out.Error = err.Error()
+		}
+		if e := a.emitJSON(out); e != nil {
+			return e
+		}
+		if err != nil {
+			return exitError{1}
+		}
+		return nil
+	}
+	return err
+}
+
+// doRestart runs a restart and prints human progress; in JSON mode it prints
+// nothing and the caller emits the returned result.
+func (a *App) doRestart(cmd *cobra.Command, names []string, clean, dry, noRestore bool) (*restartJSON, error) {
 	ctx, cancel := a.ctx(cmd.Context())
 	plan, err := a.Init.RestartPlan(ctx, names, clean)
 	cancel()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	out := restartJSON{Restart: &state.Result{DryRun: dry, Planned: plan}}
 	g, gerr := a.graph(cmd)
@@ -457,17 +476,17 @@ func (a *App) restartFlow(cmd *cobra.Command, names []string, clean, dry, noRest
 	}
 	if dry {
 		if a.JSON {
-			return a.emitJSON(out)
+			return &out, nil
 		}
 		a.reportResult(out.Restart)
 		if snap != nil && !noRestore {
 			a.printf("  %s\n", ui.S.Muted.Render("then: wait for the daemon and re-create links from snapshot"))
 		}
-		return nil
+		return &out, nil
 	}
 	if gerr == nil {
 		if _, err := a.store().Save(snap); err != nil {
-			return fmt.Errorf("snapshot before restart failed, nothing changed: %w", err)
+			return &out, fmt.Errorf("snapshot before restart failed, nothing changed: %w", err)
 		}
 		out.Snapshot = snap.ID
 	}
@@ -477,12 +496,10 @@ func (a *App) restartFlow(cmd *cobra.Command, names []string, clean, dry, noRest
 		if err := s.Run(rctx); err != nil {
 			out.Restart.Failed, out.Restart.Error = s.Desc, pw.Translate(err).Summary
 			out.Error = out.Restart.Error
-			if a.JSON {
-				_ = a.emitJSON(out)
-				return exitError{1}
+			if !a.JSON {
+				a.reportResult(out.Restart)
 			}
-			a.reportResult(out.Restart)
-			return err
+			return &out, err
 		}
 		out.Restart.Applied = append(out.Restart.Applied, s.Desc)
 	}
@@ -490,15 +507,15 @@ func (a *App) restartFlow(cmd *cobra.Command, names []string, clean, dry, noRest
 	if !a.JSON {
 		a.reportResult(out.Restart)
 	}
-	ng, err := a.waitDaemon(cmd, 15*time.Second)
+	ready := a.ReadyTimeout
+	if ready <= 0 {
+		ready = 15 * time.Second
+	}
+	ng, err := a.waitDaemon(cmd, ready)
 	out.Ready = err == nil
 	if err != nil {
 		out.Error = "stack did not come back: " + pw.Translate(err).Summary
-		if a.JSON {
-			_ = a.emitJSON(out)
-			return exitError{1}
-		}
-		return &pw.Diagnosis{Summary: "the stack did not come back after restart", Hint: pw.Translate(err).Summary, Fix: "pipefire doctor"}
+		return &out, &pw.Diagnosis{Summary: "the stack did not come back after restart", Hint: pw.Translate(err).Summary, Fix: "pipefire doctor"}
 	}
 	if !a.JSON {
 		a.printf("%s PipeWire %s is back\n", ui.Glyph(ui.OK), ng.Core.Version)
@@ -539,8 +556,5 @@ func (a *App) restartFlow(cmd *cobra.Command, names []string, clean, dry, noRest
 			}
 		}
 	}
-	if a.JSON {
-		return a.emitJSON(out)
-	}
-	return nil
+	return &out, nil
 }

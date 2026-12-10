@@ -180,6 +180,19 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 	return os.Rename(name, path)
 }
 
+// Remove deletes one file after checking the guard. Use it only for files
+// PipeFire created itself (temporary files); user-visible files are moved to
+// a backup with Move instead.
+func Remove(path string) error {
+	if err := Guard(path); err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
+// PipeWireDropInDir is the user's pipewire.conf.d drop-in directory.
+func PipeWireDropInDir() string { return filepath.Join(PipeWireUserDir(), "pipewire.conf.d") }
+
 // Move renames src to dst; both ends must pass the guard.
 func Move(src, dst string) error {
 	if err := Guard(src); err != nil {
