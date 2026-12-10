@@ -17,9 +17,8 @@ replace PipeWire; it drives it.
 - Never lose your routing: every change takes a snapshot first; failures roll back by themselves.
 - Works with or without systemd: systemd user units, runit/s6/OpenRC/dinit supervisors, or plain processes.
 
-> Status: **Phase 1** of [DESIGN.md](DESIGN.md) (diagnostics, routing, snapshots, TUI), built on
-> an adapter over the stock PipeWire tools. The native protocol client and Phases 2–4 are still
-> to come; see the [roadmap](#roadmap).
+> Status: Phases **1**, **1b** (native PipeWire protocol client), **2a** and **2b** of
+> [DESIGN.md](DESIGN.md) are done; Phases 3–4 are still to come. See the [roadmap](#roadmap).
 
 ## Install
 
@@ -52,8 +51,44 @@ make build
 make install PREFIX=$HOME/.local     # system-wide: pkexec make install
 ```
 
-Runtime needs the stock PipeWire tools: `pw-dump` (required), `pw-link`, `pw-metadata`,
-`wpctl`, `pw-top`, `pw-config` (optional; a missing tool only disables the features that use it).
+PipeFire talks to PipeWire over its native protocol, so no PipeWire tool is required. A few
+stay useful: `pw-top` (`top`, the doctor's xrun check), `pw-config` (syntax check of
+drop-ins), `pw-jack`, and the rest (`pw-dump`, `pw-link`, `pw-metadata`, `wpctl`) for the
+`tools` backend. A missing tool only disables the feature that uses it.
+
+## Backend
+
+By default (`--backend auto`, `[backend] mode = "auto"`) PipeFire speaks the PipeWire native
+protocol (version 3) itself, in pure Go: no libpipewire, no cgo, no `pw-*` processes. It
+finds the socket the way libpipewire does (`$PIPEWIRE_REMOTE`, then `pipewire-0-manager`
+and `pipewire-0` in `$PIPEWIRE_RUNTIME_DIR` or `$XDG_RUNTIME_DIR`, then `/run/pipewire`).
+If that socket cannot be reached when PipeFire starts, it falls back to the stock tools.
+
+| mode | graph reads and changes |
+|------|-------------------------|
+| `auto` | native protocol; the stock tools if the socket cannot be reached |
+| `native` | native protocol only; an unreachable socket is an error |
+| `tools` | `pw-dump`, `pw-link`, `pw-metadata`, `wpctl` (the Phase 1 adapter) |
+
+- **Same results.** The native dump yields the same graph as `pw-dump`: values are
+  converted the way `pw-dump` prints them. `make livecheck` compares both on your live graph,
+  read-only. Changes write what the tools write: links through `link-factory` with
+  `object.linger`, defaults as `default.configured.*` metadata, profiles with `save`, and
+  volume and mute like WirePlumber's mixer API (a device node's `Route`, saved, or the
+  node's own `Props`, cubic scale). `make smoke` runs links, volume, mute, default and clock
+  against a private daemon. That daemon has no hardware, so the device `Route` write is
+  checked differently: `make livecheck` confirms, read-only, that PipeFire picks the same
+  route as `wpctl get-volume` for every node, and the encoded param matches libspa byte for
+  byte. The write itself has not been run against a real device yet. `--backend tools`
+  switches back to `wpctl`.
+- **Registry ids are reused, serials are not.** PipeFire remembers the `object.serial` and
+  name of every object it read. If an id now belongs to another object, the object is found
+  again by name, but only when that name is unique (`node.name` often is not). Otherwise
+  the change is refused with ESTALE instead of hitting the wrong node. The connection also
+  echoes the registry generation to the server, so stale binds fail with ESTALE there too.
+- **Long-lived use.** The TUI keeps one connection. After a daemon restart, PipeFire
+  reconnects on the next call. `status` and `doctor` show which backend is active.
+- `top` still samples `pw-top`.
 
 ## Quick tour
 
@@ -265,8 +300,10 @@ pipefire plugin search [term]              # configured indexes only
 - **No init lock-in.** `systemctl` is used only when systemd is the running user manager.
   Supervised processes are signalled and left to their supervisor; free-standing ones are
   respawned with their original command line.
-- **Readable errors.** Raw tool errors (ESTALE, EBUSY, "Host is down", missing tools) are
-  translated into a sentence and a fix command.
+- **Right object or nothing.** Ids are checked against `object.serial` before every change
+  (see [Backend](#backend)).
+- **Readable errors.** Raw tool and protocol errors (ESTALE, EBUSY, "Host is down", missing
+  tools) are translated into a sentence and a fix command.
 
 ## Configuration
 
@@ -281,8 +318,10 @@ color = "auto"            # auto | always | never
 keep = 50
 [doctor]
 skip = []                 # check ids from `pipefire doctor --list`
+[backend]
+mode = "auto"             # auto | native | tools (--backend overrides)
 [exec]
-timeout = "8s"
+timeout = "8s"            # per PipeWire call (protocol round trip or tool run)
 [tui]
 refresh = "2s"
 start_view = "overview"
@@ -302,7 +341,8 @@ profile names complete from the live graph.
 
 ```
 main.go             entry: CLI + TUI wiring
-internal/pw         adapter: Runner (exec / fake), pw-dump parser, graph model, backend ops, error translation
+internal/pw         Backend + Driver API, graph model, tools driver (Runner exec / fake, pw-dump parser), error translation
+internal/pw/native  native protocol: SPA POD codec, connection, registry, native Driver (serial tracking)
 internal/state      snapshots (name-keyed), restore planner, snapshot-first mutator with rollback
 internal/doctor     checks + fix plans (pure functions of an Env)
 internal/initsys    init detection, per-service restart strategies
@@ -315,18 +355,18 @@ internal/cli        cobra commands, coloured grouped help
 internal/tui        bubbletea UI
 ```
 
-The adapter currently drives the stock tools (`pw-dump`, `pw-link`, `pw-metadata`,
-`wpctl`, `pw-top`). Everything external goes through one `Runner` interface, so the test
-suite runs on fixtures and a fake runner and never touches a live graph. A native protocol
-client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind the same
-`Backend` API.
+Graph reads and changes go through one `Driver` interface with two implementations: the
+native protocol client and the stock-tools driver. Programs no driver replaces (`pw-top`,
+`pw-config`, `systemctl`) go through one `Runner` interface. Tests run on fixtures, a fake
+runner and an in-process fake PipeWire server, so they never touch a live graph. An App
+with an injected runner always gets the tools driver.
 
 ## Roadmap
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done via the stock-tools adapter** |
-| 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | pending |
+| 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done** |
+| 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | **done** (`top` still uses `pw-top`) |
 | 2a | virtual sinks / sources / loopbacks / filter-chain drop-ins (`pipefire create`, `pipefire virtual`) | **done** |
 | 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`); plugin "workshop" (`pipefire plugin …`) | **done** |
 | 3 | TUI patchbay matrix, live VU meters, FFT spectrum visualizer, live event stream instead of polling | planned |
@@ -338,9 +378,13 @@ client (or a Rust core, as DESIGN.md sketches) can replace the adapter behind th
 make build test race vet fmt
 make render VIEW=doctor SIZE=120x40   # eyeball a TUI frame
 make completions                      # regenerate completions/
+make livecheck                        # read-only: native dump vs pw-dump on your live graph
+make smoke BACKEND=native             # changes against a private PipeWire+WirePlumber pair
 ```
 
-Tests must never mutate the live graph: use `pw.FakeRunner` and `testdata/dump.json`.
+Tests must never mutate the live graph: use `pw.FakeRunner` and `testdata/dump.json`, or the
+fake server in `internal/pw/native/fake_test.go` for the protocol.
+`internal/pw/native/testdata/golden.c` regenerates the POD fixtures with libspa's encoder.
 
 ## License
 

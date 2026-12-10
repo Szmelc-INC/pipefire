@@ -14,17 +14,31 @@ type rawObject struct {
 	Type     string          `json:"type"`
 	Info     json.RawMessage `json:"info"`
 	Props    map[string]any  `json:"props"`
-	Metadata []rawMeta       `json:"metadata"`
+	Metadata []DumpMeta      `json:"metadata"`
 }
 
-type rawMeta struct {
+// DumpObject is one registry object in the shape pw-dump prints it. Both
+// drivers produce these (the tools driver by parsing pw-dump, the native one
+// from protocol events) and BuildGraph turns them into a Graph.
+type DumpObject struct {
+	ID       int
+	Type     string         // "PipeWire:Interface:Node", ...
+	Info     DumpInfo       // info block (zero for objects without one)
+	Props    map[string]any // global (registry) props
+	Metadata []DumpMeta
+}
+
+// DumpMeta is one metadata property; Value is JSON (a string or, for
+// Spa:String:JSON entries, the parsed value).
+type DumpMeta struct {
 	Subject int             `json:"subject"`
 	Key     string          `json:"key"`
 	Type    string          `json:"type"`
 	Value   json.RawMessage `json:"value"`
 }
 
-type rawInfo struct {
+// DumpInfo is an object's info block.
+type DumpInfo struct {
 	Version   string                      `json:"version"`
 	Name      string                      `json:"name"`
 	UserName  string                      `json:"user-name"`
@@ -42,13 +56,13 @@ type rawInfo struct {
 
 // ParseDump parses the JSON array printed by `pw-dump`.
 func ParseDump(data []byte) (*Graph, error) {
-	var objs []rawObject
-	if err := json.Unmarshal(data, &objs); err != nil {
+	var raw []rawObject
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse pw-dump output: %w", err)
 	}
-	g := &Graph{Metadata: map[string][]MetaEntry{}}
-	for _, o := range objs {
-		var info rawInfo
+	objs := make([]DumpObject, 0, len(raw))
+	for _, o := range raw {
+		var info DumpInfo
 		if len(o.Info) > 0 && string(o.Info) != "null" {
 			// Params hold heterogeneous values; a failed decode of one object
 			// must not sink the whole dump, so decode leniently.
@@ -56,6 +70,16 @@ func ParseDump(data []byte) (*Graph, error) {
 				info = lenientInfo(o.Info)
 			}
 		}
+		objs = append(objs, DumpObject{ID: o.ID, Type: o.Type, Info: info, Props: o.Props, Metadata: o.Metadata})
+	}
+	return BuildGraph(objs), nil
+}
+
+// BuildGraph turns registry objects into the graph model.
+func BuildGraph(objs []DumpObject) *Graph {
+	g := &Graph{Metadata: map[string][]MetaEntry{}}
+	for _, o := range objs {
+		info := o.Info
 		p := info.Props
 		switch strings.TrimPrefix(o.Type, "PipeWire:Interface:") {
 		case "Core":
@@ -184,15 +208,15 @@ func ParseDump(data []byte) (*Graph, error) {
 		}
 	}
 	g.index()
-	return g, nil
+	return g
 }
 
 // lenientInfo decodes the scalar fields of an info block even when params
 // contain shapes the strict struct cannot hold.
-func lenientInfo(b json.RawMessage) rawInfo {
+func lenientInfo(b json.RawMessage) DumpInfo {
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
-	var ri rawInfo
+	var ri DumpInfo
 	ri.Props, _ = m["props"].(map[string]any)
 	ri.State, _ = m["state"].(string)
 	ri.Direction, _ = m["direction"].(string)

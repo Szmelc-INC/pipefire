@@ -52,7 +52,7 @@ func (a *App) Exec(args []string) (string, int) {
 	var buf bytes.Buffer
 	sub := &App{
 		Out: &buf, Err: &buf, Runner: a.Runner, Init: a.Init, Now: a.Now, Procs: a.Procs,
-		cfgFlag: a.cfgFlag, inheritStyle: true,
+		cfgFlag: a.cfgFlag, inheritStyle: true, Driver: a.Driver, backendFlag: a.backendFlag,
 	}
 	code := Execute(sub, append([]string{}, args...))
 	return buf.String(), code

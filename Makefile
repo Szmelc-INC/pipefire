@@ -4,7 +4,7 @@ LDFLAGS := -s -w -X github.com/Szmelc-INC/pipefire/internal/cli.Version=$(VERSIO
 PREFIX  ?= /usr/local
 DESTDIR ?=
 
-.PHONY: build test race vet fmt fmt-check completions completions-check install uninstall render clean
+.PHONY: build test race vet fmt fmt-check completions completions-check install uninstall render livecheck smoke clean
 
 build: ## compile bin/pipefire
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) .
@@ -51,6 +51,12 @@ uninstall:
 
 render: build ## print one read-only TUI frame: make render VIEW=mixer SIZE=120x40
 	./bin/$(BINARY) tui --render $(or $(SIZE),120x40) --view $(or $(VIEW),overview)
+
+livecheck: ## read-only: native dump must match pw-dump on the live graph
+	go test -tags livecheck -run TestLiveParity -v ./internal/pw/native/
+
+smoke: build ## mutations against a private PipeWire+WirePlumber: make smoke BACKEND=native|tools
+	scripts/smoke-private.sh bin/$(BINARY) $(or $(BACKEND),native)
 
 clean:
 	rm -rf bin

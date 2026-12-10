@@ -25,6 +25,26 @@ type Config struct {
 	Exec      Exec      `toml:"exec" json:"exec"`
 	TUI       TUI       `toml:"tui" json:"tui"`
 	Plugins   Plugins   `toml:"plugins" json:"plugins"`
+	Backend   Backend   `toml:"backend" json:"backend"`
+}
+
+// Backend selects how PipeFire talks to PipeWire.
+type Backend struct {
+	// Mode is auto (native protocol, the stock tools when the socket cannot
+	// be reached), native (protocol only) or tools (pw-dump, pw-link, wpctl).
+	Mode string `toml:"mode" json:"mode"`
+}
+
+// Backend modes.
+const (
+	BackendAuto   = "auto"
+	BackendNative = "native"
+	BackendTools  = "tools"
+)
+
+// ValidBackend reports whether m is a backend mode.
+func ValidBackend(m string) bool {
+	return m == BackendAuto || m == BackendNative || m == BackendTools
 }
 
 // Plugins configures the plugin workshop.
@@ -84,6 +104,7 @@ func Default() Config {
 		Snapshots: Snapshots{Keep: 50},
 		Exec:      Exec{Timeout: Duration{8 * time.Second}},
 		TUI:       TUI{Refresh: Duration{2 * time.Second}, StartView: "overview"},
+		Backend:   Backend{Mode: BackendAuto},
 	}
 }
 
@@ -131,6 +152,9 @@ func (c Config) Validate() error {
 	if c.TUI.Refresh.Duration < 200*time.Millisecond {
 		return fmt.Errorf("tui.refresh must be at least 200ms")
 	}
+	if !ValidBackend(c.Backend.Mode) {
+		return fmt.Errorf("backend.mode must be auto, native or tools, got %q", c.Backend.Mode)
+	}
 	for _, u := range c.Plugins.Indexes {
 		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "ssh://") && !strings.HasPrefix(u, "file://") {
 			return fmt.Errorf("plugins.indexes: %q must be an https://, ssh:// or file:// URL", u)
@@ -167,8 +191,14 @@ keep = 50
 # Check ids to skip (see: pipefire doctor --list).
 skip = []
 
+[backend]
+# auto: the native PipeWire protocol, falling back to the stock tools when the
+#       socket cannot be reached; native: protocol only; tools: pw-dump,
+#       pw-link, pw-metadata and wpctl. --backend overrides it.
+mode = "auto"
+
 [exec]
-# Timeout for each call to the PipeWire tools.
+# Timeout for each PipeWire call (protocol round trip or tool run).
 timeout = "8s"
 
 [tui]

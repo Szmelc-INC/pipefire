@@ -16,6 +16,7 @@ import (
 	"github.com/Szmelc-INC/pipefire/internal/config"
 	"github.com/Szmelc-INC/pipefire/internal/initsys"
 	"github.com/Szmelc-INC/pipefire/internal/pw"
+	"github.com/Szmelc-INC/pipefire/internal/pw/native"
 	"github.com/Szmelc-INC/pipefire/internal/state"
 	"github.com/Szmelc-INC/pipefire/internal/ui"
 )
@@ -51,6 +52,13 @@ type App struct {
 	// inheritStyle makes Execute leave the global colour state alone; set
 	// for in-process runs from the TUI, which owns that state.
 	inheritStyle bool
+
+	// Driver overrides the graph driver; the TUI hands its own to in-process
+	// runs so they share one connection. When nil, --backend / [backend]
+	// mode decide, and an injected Runner (tests, embedders) always gets the
+	// stock-tools driver so nothing reaches a live PipeWire socket.
+	Driver      pw.Driver
+	backendFlag string
 
 	B *pw.Backend
 }
@@ -105,7 +113,10 @@ func NewRoot(a *App) *cobra.Command {
 	pf.BoolVar(&a.NoColor, "no-color", false, "disable colours (also honours NO_COLOR)")
 	pf.StringVar(&a.Color, "color", "", "colour mode: auto, always or never (overrides config)")
 	pf.StringVar(&a.cfgFlag, "config", "", "config file (default $XDG_CONFIG_HOME/pipefire/config.toml)")
-	pf.DurationVar(&a.Timeout, "timeout", 0, "timeout for each PipeWire tool call (default from config, 8s)")
+	pf.DurationVar(&a.Timeout, "timeout", 0, "timeout for each PipeWire call (default from config, 8s)")
+	pf.StringVar(&a.backendFlag, "backend", "", "auto, native (PipeWire protocol) or tools (pw-* programs); overrides config")
+	_ = root.RegisterFlagCompletionFunc("backend", cobra.FixedCompletions(
+		[]cobra.Completion{"auto", "native", "tools"}, cobra.ShellCompDirectiveNoFileComp))
 
 	root.AddGroup(
 		&cobra.Group{ID: gInspect, Title: "Inspect"},
@@ -152,10 +163,28 @@ func (a *App) setup(cmd *cobra.Command) error {
 	if a.Timeout <= 0 {
 		a.Timeout = cfg.Exec.Timeout.Duration
 	}
+	injected := a.Runner != nil
 	if a.Runner == nil {
 		a.Runner = pw.ExecRunner{}
 	}
 	a.B = pw.New(a.Runner)
+	mode := cfg.Backend.Mode
+	if a.backendFlag != "" {
+		if !config.ValidBackend(a.backendFlag) {
+			return fmt.Errorf("--backend must be auto, native or tools, got %q", a.backendFlag)
+		}
+		mode = a.backendFlag
+	}
+	switch {
+	case a.Driver != nil:
+		a.B.D = a.Driver
+	case !injected && mode != config.BackendTools:
+		d := &native.Driver{Timeout: a.Timeout}
+		if mode == config.BackendAuto {
+			d.Fallback = a.B.D
+		}
+		a.B.D, a.Driver = d, d
+	}
 	if a.Init == nil {
 		a.Init = initsys.New(a.Runner)
 	}

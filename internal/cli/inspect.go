@@ -18,6 +18,18 @@ import (
 
 // ---------------------------------------------------------------- status
 
+// backendLine describes how PipeFire reaches PipeWire.
+func backendLine(b *pw.Backend) string {
+	name, detail := b.DriverDetail()
+	switch {
+	case name == "native":
+		return "native protocol  " + ui.S.Muted.Render(detail)
+	case detail != "":
+		return "stock tools  " + ui.S.Muted.Render("(native unavailable: "+detail+")")
+	}
+	return "stock tools"
+}
+
 type statusJSON struct {
 	Core      pw.Core                `json:"core"`
 	Init      initsys.Kind           `json:"init"`
@@ -29,6 +41,7 @@ type statusJSON struct {
 	DefOut    *pw.Node               `json:"default_sink,omitempty"`
 	Counts    map[string]int         `json:"counts"`
 	Health    map[ui.Level]int       `json:"health"`
+	Backend   string                 `json:"backend"`
 }
 
 func (a *App) statusCmd() *cobra.Command {
@@ -63,7 +76,8 @@ pipefire status --json | jq .health`,
 					"nodes": len(g.Nodes), "ports": len(g.Ports), "links": len(g.Links),
 					"devices": len(g.Devices), "clients": len(g.Clients),
 				},
-				Health: rep.Counts,
+				Health:  rep.Counts,
+				Backend: a.B.DriverName(),
 			}
 			for _, app := range []string{"WirePlumber", "pipewire-media-session"} {
 				if g.ClientByApp(app) != nil {
@@ -98,6 +112,7 @@ pipefire status --json | jq .health`,
 			ui.KV(a.Out, [][2]string{
 				{"Daemon", fmt.Sprintf("PipeWire %s · %s@%s · pid %d", g.Core.Version, g.Core.User, g.Core.Host, g.Core.DaemonPID)},
 				{"Session", sess},
+				{"Backend", backendLine(a.B)},
 				{"Bridges", strings.Join(br, "   ")},
 				{"Init", string(kind) + "  " + ui.S.Muted.Render(svcSummary(svcs))},
 				{"Clock", clock},
