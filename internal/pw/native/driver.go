@@ -229,7 +229,6 @@ func dump(ctx context.Context, c *Client) (*pw.Graph, map[uint32]seenObj, error)
 // permR is PW_PERM_R.
 const permR = 0400
 
-
 func str(s Struct, i int) string {
 	if i < len(s) {
 		if v, ok := s[i].(String); ok {

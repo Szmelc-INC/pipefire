@@ -159,9 +159,9 @@ type Proxy struct {
 
 // MetaProp is one metadata entry.
 type MetaProp struct {
-	Subject         uint32
+	Subject          uint32
 	Key, Type, Value string
-	HasValue        bool
+	HasValue         bool
 }
 
 // Info returns the last info event and the merged props.
