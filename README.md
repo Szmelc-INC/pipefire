@@ -34,7 +34,7 @@ Experimental builds of other branches are `pipefire-ex` in `[saur-ex]`. Or build
 PKGBUILD yourself:
 
 ```sh
-git clone https://github.com/Szmelc-INC/pipefire && cd pipefire/packaging && makepkg -si
+git clone https://github.com/Szmelc-INC/pipefire && cd pipefire/packaging/arch && makepkg -si
 ```
 
 **Nix:**
