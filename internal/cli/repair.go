@@ -29,15 +29,16 @@ type doctorJSON struct {
 func (a *App) doctorCmd() *cobra.Command {
 	var fix, dry, list, noTop bool
 	c := &cobra.Command{
-		Use:   "doctor",
-		Short: "Audit the stack and optionally repair it (--fix)",
+		Use:     "wizard",
+		Aliases: []string{"doctor"},
+		Short:   "Audit the stack and optionally repair it (--fix)",
 		Long: "Audits sockets, daemons, bridges, competing servers, defaults, clock overrides, broken\n" +
 			"nodes and links, Bluetooth profiles and xruns. --fix applies the safe automatic repairs\n" +
 			"after taking a snapshot; anything that fails mid-way is rolled back.",
-		Example: `pipefire doctor
-pipefire doctor --fix --dry-run
-pipefire doctor --fix
-pipefire doctor --list`,
+		Example: `pipefire wizard
+pipefire wizard --fix --dry-run
+pipefire wizard --fix
+pipefire wizard --list`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if list {
@@ -126,7 +127,7 @@ func (a *App) doctorFix(cmd *cobra.Command, rep doctor.Report, dry bool) (*state
 	} else {
 		ctx, cancel := context.WithTimeout(cmd.Context(), a.Timeout*time.Duration(len(fixes)+3))
 		defer cancel()
-		res, err = a.mutator(dry).Apply(ctx, "doctor --fix", g, fixes)
+		res, err = a.mutator(dry).Apply(ctx, "wizard --fix", g, fixes)
 		if err != nil {
 			return res, nil, err
 		}
@@ -141,7 +142,7 @@ func (a *App) doctorFix(cmd *cobra.Command, rep doctor.Report, dry bool) (*state
 
 // RenderReport writes a doctor report.
 func RenderReport(w io.Writer, rep doctor.Report) {
-	ui.Section(w, "PipeFire doctor")
+	ui.Section(w, "PipeFire wizard")
 	tw := 0
 	for _, c := range rep.Checks {
 		if l := len(c.Title); l > tw {
@@ -166,7 +167,7 @@ func RenderReport(w io.Writer, rep doctor.Report) {
 		ui.Glyph(ui.OK), rep.Counts[ui.OK], ui.Glyph(ui.Warn), rep.Counts[ui.Warn],
 		ui.Glyph(ui.Fail), rep.Counts[ui.Fail], ui.Glyph(ui.Info), rep.Counts[ui.Info])
 	if n := len(rep.Fixes()); n > 0 {
-		fmt.Fprintf(w, "  %s\n", ui.S.Muted.Render(fmt.Sprintf("%s can be repaired automatically: pipefire doctor --fix", plural(n, "issue"))))
+		fmt.Fprintf(w, "  %s\n", ui.S.Muted.Render(fmt.Sprintf("%s can be repaired automatically: pipefire wizard --fix", plural(n, "issue"))))
 	}
 }
 
@@ -515,7 +516,7 @@ func (a *App) doRestart(cmd *cobra.Command, names []string, clean, dry, noRestor
 	out.Ready = err == nil
 	if err != nil {
 		out.Error = "stack did not come back: " + pw.Translate(err).Summary
-		return &out, &pw.Diagnosis{Summary: "the stack did not come back after restart", Hint: pw.Translate(err).Summary, Fix: "pipefire doctor"}
+		return &out, &pw.Diagnosis{Summary: "the stack did not come back after restart", Hint: pw.Translate(err).Summary, Fix: "pipefire wizard"}
 	}
 	if !a.JSON {
 		a.printf("%s PipeWire %s is back\n", ui.Glyph(ui.OK), ng.Core.Version)

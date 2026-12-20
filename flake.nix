@@ -1,5 +1,5 @@
 {
-  description = "PipeFire: control plane, router and self-healing doctor for PipeWire + WirePlumber (CLI + TUI)";
+  description = "PipeFire: control plane, router and self-healing wizard for PipeWire + WirePlumber (CLI + TUI)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -33,7 +33,7 @@
             install -Dm644 ${self}/DESIGN.md $out/share/doc/pipefire/DESIGN.md
           '';
           meta = with pkgs.lib; {
-            description = "Control plane, router and self-healing doctor for PipeWire + WirePlumber";
+            description = "Control plane, router and self-healing wizard for PipeWire + WirePlumber";
             homepage = "https://github.com/Szmelc-INC/pipefire";
             license = licenses.mit;
             mainProgram = "pipefire";

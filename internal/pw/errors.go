@@ -71,7 +71,7 @@ func Translate(err error) *Diagnosis {
 	case containsAny(low, "permission denied", "eacces", "operation not permitted"):
 		out.Summary = "Permission denied by PipeWire or the OS"
 		out.Hint = "Check socket ownership and WirePlumber client access rules."
-		out.Fix = "pipefire doctor"
+		out.Fix = "pipefire wizard"
 	case containsAny(low, "invalid argument", "einval"):
 		out.Summary = "PipeWire rejected the request as invalid"
 		out.Hint = "Usually incompatible ports (wrong direction or media type) or a bad value."
@@ -79,7 +79,7 @@ func Translate(err error) *Diagnosis {
 	case containsAny(low, "device or resource busy", "ebusy"):
 		out.Summary = "The device is busy"
 		out.Hint = "Another program (often a raw ALSA app or JACK) holds the device exclusively."
-		out.Fix = "pipefire doctor"
+		out.Fix = "pipefire wizard"
 	case containsAny(low, "no such device", "enodev"):
 		out.Summary = "The device is gone"
 		out.Hint = "It was unplugged or powered off, or its driver failed."

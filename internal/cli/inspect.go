@@ -178,7 +178,7 @@ func healthLine(rep doctor.Report) string {
 		return ui.Glyph(ui.OK) + " healthy"
 	}
 	return fmt.Sprintf("%s %d fail  %s %d warn  %s", ui.Glyph(ui.Fail), f, ui.Glyph(ui.Warn), w,
-		ui.S.Muted.Render("→ pipefire doctor"))
+		ui.S.Muted.Render("→ pipefire wizard"))
 }
 
 // ---------------------------------------------------------------- graph

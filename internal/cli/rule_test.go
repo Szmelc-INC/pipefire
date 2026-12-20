@@ -188,7 +188,7 @@ func TestRuleSyncAndDoctor(t *testing.T) {
 	if err := paths.WriteFile(ruleScriptPath(), []byte("-- old\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h.run("--json", "doctor")
+	h.run("--json", "wizard")
 	var d doctorJSON
 	if err := json.Unmarshal(h.out.Bytes(), &d); err != nil {
 		t.Fatal(err)

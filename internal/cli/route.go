@@ -367,12 +367,12 @@ func findNodeAlias(g *pw.Graph, q string) (*pw.Node, error) {
 		if n := g.DefaultNode("default.audio.sink"); n != nil {
 			return n, nil
 		}
-		return nil, &pw.Diagnosis{Summary: "no default sink", Fix: "pipefire doctor"}
+		return nil, &pw.Diagnosis{Summary: "no default sink", Fix: "pipefire wizard"}
 	case "@source", "@DEFAULT_SOURCE@", "@DEFAULT_AUDIO_SOURCE@":
 		if n := g.DefaultNode("default.audio.source"); n != nil {
 			return n, nil
 		}
-		return nil, &pw.Diagnosis{Summary: "no default source", Fix: "pipefire doctor"}
+		return nil, &pw.Diagnosis{Summary: "no default source", Fix: "pipefire wizard"}
 	}
 	return g.FindNode(q)
 }

@@ -86,7 +86,7 @@ func TestDoctorFixPlanRunsThroughMutator(t *testing.T) {
 	r := Run(e)
 	fixes := r.Fixes()
 	m := state.Mutator{B: e.B, Store: state.DefaultStore(5)}
-	res, err := m.Apply(context.Background(), "doctor --fix", e.G, fixes)
+	res, err := m.Apply(context.Background(), "wizard --fix", e.G, fixes)
 	if err != nil {
 		t.Fatal(err)
 	}

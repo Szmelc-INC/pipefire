@@ -507,7 +507,7 @@ func (a *App) runChange(cmd *cobra.Command, out *changeJSON, acts []state.Action
 		return finish(nil)
 	}
 	if revert == nil {
-		return finish(&pw.Diagnosis{Summary: what + " is not running after the restart", Fix: "pipefire doctor"})
+		return finish(&pw.Diagnosis{Summary: what + " is not running after the restart", Fix: "pipefire wizard"})
 	}
 	if rerr := revert(); rerr != nil {
 		return finish(fmt.Errorf("%s did not come back; undoing the change also failed: %v", what, rerr))
@@ -840,7 +840,7 @@ func (a *App) ruleSyncCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use: "sync", Args: cobra.NoArgs,
 		Short: "Install or refresh the hook for the current rules (removes it when there are none)",
-		Long: "Run after upgrading PipeFire, or when `rule list` or `doctor` reports the hook missing or\n" +
+		Long: "Run after upgrading PipeFire, or when `rule list` or `wizard` reports the hook missing or\n" +
 			"outdated. Rules themselves are not changed.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ents, err := scanRules()

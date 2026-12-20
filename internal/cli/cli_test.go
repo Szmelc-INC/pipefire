@@ -72,7 +72,7 @@ func TestHelpIsGrouped(t *testing.T) {
 	if code := h.run("--help"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	h.mustContain("Inspect", "Route & mix", "Repair & lifecycle", "Setup", "doctor", "completion", "--no-color", "--json")
+	h.mustContain("Inspect", "Route & mix", "Repair & lifecycle", "Setup", "wizard", "completion", "--no-color", "--json")
 	if strings.Contains(h.out.String(), "\x1b[") {
 		t.Fatal("--no-color help still has ANSI escapes")
 	}
@@ -100,7 +100,7 @@ func TestStatusJSON(t *testing.T) {
 func TestStatusHuman(t *testing.T) {
 	h := newHarness(t)
 	h.run("status")
-	h.mustContain("PipeWire 1.6.12", "WirePlumber", "MUTED", "force-quantum=256", "pipefire doctor")
+	h.mustContain("PipeWire 1.6.12", "WirePlumber", "MUTED", "force-quantum=256", "pipefire wizard")
 }
 
 func TestGraph(t *testing.T) {
@@ -210,15 +210,15 @@ func TestClock(t *testing.T) {
 
 func TestDoctorExitCodeAndFix(t *testing.T) {
 	h := newHarness(t)
-	if code := h.run("doctor", "--no-top"); code != 1 {
+	if code := h.run("wizard", "--no-top"); code != 1 {
 		t.Fatalf("doctor with a failing check must exit 1, got %d", code)
 	}
-	h.mustContain("Node in error", "auto-fix", "pipefire doctor --fix")
-	h.run("doctor", "--no-top", "--fix", "--dry-run")
+	h.mustContain("Node in error", "auto-fix", "pipefire wizard --fix")
+	h.run("wizard", "--no-top", "--fix", "--dry-run")
 	if len(h.f.CallsWithPrefix("wpctl")) != 0 {
 		t.Fatal("dry run executed fixes")
 	}
-	h.run("doctor", "--no-top", "--fix")
+	h.run("wizard", "--no-top", "--fix")
 	got := strings.Join(h.f.Calls, "\n")
 	for _, want := range []string{"wpctl set-mute 40 0", "pw-link -d 202", "wpctl set-profile 31 1", "pw-metadata -n settings 0 clock.force-quantum 0"} {
 		if !strings.Contains(got, want) {

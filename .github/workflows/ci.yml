@@ -34,7 +34,7 @@ jobs:
         run: |
           ./bin/pipefire --help --no-color
           ./bin/pipefire version --no-color
-          ./bin/pipefire doctor --list
+          ./bin/pipefire wizard --list
           # Without a daemon, status must fail with a readable diagnosis, not a stack trace.
           ./bin/pipefire status --no-color 2>&1 | tee status.txt || true
           ! grep -q "panic" status.txt

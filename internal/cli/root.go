@@ -89,7 +89,7 @@ func NewRoot(a *App) *cobra.Command {
 	}
 	root := &cobra.Command{
 		Use:   "pipefire",
-		Short: "Control plane, router and self-healing doctor for PipeWire + WirePlumber",
+		Short: "Control plane, router and self-healing wizard for PipeWire + WirePlumber",
 		Long: "PipeFire unifies the PipeWire stack behind one tool: inspect the graph, route anything\n" +
 			"to anything, mix, switch profiles, snapshot and roll back, and repair broken states in flight.\n" +
 			"Run without arguments on a terminal to open the TUI.",

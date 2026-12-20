@@ -7,13 +7,13 @@
 ![WirePlumber](https://img.shields.io/badge/WirePlumber-0.5-c0c0c0.svg)
 
 **One tool for the whole Linux audio stack.** PipeFire is a control plane, router and
-self-healing doctor for PipeWire + WirePlumber, with a rich CLI and a TUI. It does not
+self-healing wizard for PipeWire + WirePlumber, with a rich CLI and a TUI. It does not
 replace PipeWire; it drives it.
 
 - Inspect everything: daemons, clock, defaults, every node, port, link and device.
 - Route anything to anything: channel-aware links, splitters (mono → many), mixers (many → mono).
 - Mix: per-node volume and mute, default sink/source, device profiles, forced clock.
-- Repair in flight: `pipefire doctor --fix` finds broken states and fixes the safe ones.
+- Repair in flight: `pipefire wizard --fix` finds broken states and fixes the safe ones.
 - Never lose your routing: every change takes a snapshot first; failures roll back by themselves.
 - Works with or without systemd: systemd user units, runit/s6/OpenRC/dinit supervisors, or plain processes.
 
@@ -52,7 +52,7 @@ make install PREFIX=$HOME/.local     # system-wide: pkexec make install
 ```
 
 PipeFire talks to PipeWire over its native protocol, so no PipeWire tool is required. A few
-stay useful: `pw-top` (`top`, the doctor's xrun check), `pw-config` (syntax check of
+stay useful: `pw-top` (`top`, the wizard's xrun check), `pw-config` (syntax check of
 drop-ins), `pw-jack`, and the rest (`pw-dump`, `pw-link`, `pw-metadata`, `wpctl`) for the
 `tools` backend. A missing tool only disables the feature that uses it.
 
@@ -87,7 +87,7 @@ If that socket cannot be reached when PipeFire starts, it falls back to the stoc
   the change is refused with ESTALE instead of hitting the wrong node. The connection also
   echoes the registry generation to the server, so stale binds fail with ESTALE there too.
 - **Long-lived use.** The TUI keeps one connection. After a daemon restart, PipeFire
-  reconnects on the next call. `status` and `doctor` show which backend is active.
+  reconnects on the next call. `status` and `wizard` show which backend is active.
 - `top` still samples `pw-top`.
 
 ## Quick tour
@@ -96,8 +96,8 @@ If that socket cannot be reached when PipeFire starts, it falls back to the stoc
 pipefire                      # opens the TUI on a terminal
 pipefire status               # daemons, bridges, init system, clock, defaults, health
 pipefire graph --ports        # tree of nodes, ports and links
-pipefire doctor               # full audit with readable fixes
-pipefire doctor --fix         # apply safe repairs (snapshot first, rollback on failure)
+pipefire wizard               # full audit with readable fixes
+pipefire wizard --fix         # apply safe repairs (snapshot first, rollback on failure)
 
 pipefire link Firefox "Music Bus"          # any-to-any, channels matched by name
 pipefire link mic OBS --dry-run            # show the plan, change nothing
@@ -199,7 +199,7 @@ pipefire rule sync --apply                 # after upgrading PipeFire: refresh t
   script that fails to load is logged and ignored, and WirePlumber keeps routing with its
   stock hooks. Each fragment is checked with `pw-config` before it is written. Versions
   older than 0.5 are refused.
-- `pipefire doctor` reports a missing or outdated hook (fixable), unreadable rule files
+- `pipefire wizard` reports a missing or outdated hook (fixable), unreadable rule files
   and rules whose target is absent.
 
 ## Plugin workshop
@@ -267,7 +267,7 @@ pipefire plugin search [term]              # configured indexes only
 ## TUI
 
 `pipefire` (or `pipefire tui`) opens six views: **overview**, **graph**, **mixer**,
-**devices**, **doctor** and a live **log** of graph changes.
+**devices**, **wizard** and a live **log** of graph changes.
 
 | key | action |
 |-----|--------|
@@ -275,7 +275,7 @@ pipefire plugin search [term]              # configured indexes only
 | `j`/`k` | move |
 | `←`/`→`, `m`, `d` | mixer: volume ±5 %, mute, make default |
 | `←`/`→`, `enter` | devices: pick and apply a profile |
-| `f` | doctor: repair everything auto-fixable |
+| `f` | wizard: repair everything auto-fixable |
 | `:` | command palette: every CLI command works here |
 | `?` | help |
 
@@ -316,8 +316,8 @@ color = "auto"            # auto | always | never
 # accent = "#105c5c"
 [snapshots]
 keep = 50
-[doctor]
-skip = []                 # check ids from `pipefire doctor --list`
+[doctor]                  # settings of `pipefire wizard` (the section keeps its old name)
+skip = []                 # check ids from `pipefire wizard --list`
 [backend]
 mode = "auto"             # auto | native | tools (--backend overrides)
 [exec]
@@ -365,7 +365,7 @@ with an injected runner always gets the tools driver.
 
 | Phase | Scope | State |
 |-------|-------|-------|
-| 1 | status, graph, top, doctor `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done** |
+| 1 | status, graph, top, wizard `--fix`, devices, init-agnostic restart/reload, snapshots, TUI | **done** |
 | 1b | native PipeWire protocol client (`pipewire-0` socket, `object.serial` tracking, ESTALE recovery) behind the same `Backend` API | **done** (`top` still uses `pw-top`) |
 | 2a | virtual sinks / sources / loopbacks / filter-chain drop-ins (`pipefire create`, `pipefire virtual`) | **done** |
 | 2b | WirePlumber Lua hook injection + persistent routing rules (`pipefire rule`); plugin "workshop" (`pipefire plugin …`) | **done** |
@@ -376,7 +376,7 @@ with an injected runner always gets the tools driver.
 
 ```sh
 make build test race vet fmt
-make render VIEW=doctor SIZE=120x40   # eyeball a TUI frame
+make render VIEW=wizard SIZE=120x40   # eyeball a TUI frame
 make completions                      # regenerate completions/
 make livecheck                        # read-only: native dump vs pw-dump on your live graph
 make smoke BACKEND=native             # changes against a private PipeWire+WirePlumber pair

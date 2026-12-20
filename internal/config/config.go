@@ -188,7 +188,7 @@ color = "auto"
 keep = 50
 
 [doctor]
-# Check ids to skip (see: pipefire doctor --list).
+# Check ids to skip (see: pipefire wizard --list).
 skip = []
 
 [backend]
@@ -203,7 +203,7 @@ timeout = "8s"
 
 [tui]
 refresh = "2s"
-# overview | graph | mixer | devices | doctor | log
+# overview | graph | mixer | devices | wizard | log
 start_view = "overview"
 
 [plugins]
