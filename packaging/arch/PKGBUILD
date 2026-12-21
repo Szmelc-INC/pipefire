@@ -5,7 +5,7 @@
 pkgname=pipefire
 pkgver=0.1.1
 pkgrel=1
-pkgdesc='Control plane, router and self-healing doctor for PipeWire + WirePlumber (CLI + TUI)'
+pkgdesc='Control plane, router and self-healing wizard for PipeWire + WirePlumber (CLI + TUI)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/Szmelc-INC/pipefire'
 license=('MIT')

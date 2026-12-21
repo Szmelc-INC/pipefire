@@ -1,4 +1,4 @@
-// Command pipefire is a control plane, router and self-healing doctor for the
+// Command pipefire is a control plane, router and self-healing wizard for the
 // PipeWire + WirePlumber multimedia stack.
 package main
 

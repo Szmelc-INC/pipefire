@@ -48,7 +48,7 @@ pipefire tui --render 120x40 --view mixer`,
 		},
 	}
 	c.Flags().StringVar(&size, "render", "", "print one frame of WIDTHxHEIGHT and exit")
-	c.Flags().StringVar(&view, "view", "", "view for --render: overview, graph, mixer, devices, doctor, log")
+	c.Flags().StringVar(&view, "view", "", "view for --render: overview, graph, mixer, devices, wizard, log")
 	return c
 }
 

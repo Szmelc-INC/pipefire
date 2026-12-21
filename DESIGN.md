@@ -25,7 +25,7 @@ Instead of building a rigid monolith, PipeFire operates as a **modular, plugin-d
 1. **Native Low-Level Integration:** Communicates directly with the PipeWire server via the native Unix socket protocol (`libpipewire-module-protocol-native`) and dynamically injects policies into WirePlumber without requiring users to hand-code Lua.
 2. **Any-to-Any Graph Routing:** A routing engine supporting arbitrary connections (many-to-many, splitters, mixers, loopbacks), hot-plugged DSP chains (LADSPA/LV2/Parametric EQ/Echo Cancel), network audio streams (RTP, VBAN, AirPlay, Snapcast), and V4L2 camera feeds.
 3. **"Workshop" Plugin Ecosystem:** A built-in package manager (`pipefire plugin`) that fetches, updates, and toggles verified modules, Lua routing hooks, and DSP templates directly from Git repositories in one command.
-4. **Self-Healing Watchdog Engine:** Continuously monitors graph health, quantum/latency drift, XRUNs, and permissions. `pipefire doctor --fix` automatically detects stale objects, stuck profiles, or missing dependencies and repairs them without dropping active audio.
+4. **Self-Healing Watchdog Engine:** Continuously monitors graph health, quantum/latency drift, XRUNs, and permissions. `pipefire wizard --fix` automatically detects stale objects, stuck profiles, or missing dependencies and repairs them without dropping active audio.
 5. **Terminal-First Interface (CLI + TUI):** Rich, color-coded, structured console output (with `--json` flags for scripting) paired with a multi-pane TUI combining a live patchbay matrix, VU mixer, FFT spectrum visualizer, and real-time log inspector.
 
 ---
@@ -78,11 +78,11 @@ Consolidates `qpwgraph`, `Helvum`, `pwvucontrol`, `alsamixer`, `cava`, `Pulsemee
 ## 5. SELF-HEALING & "IN-FLIGHT" RECOVERY ENGINE
 - **Live Profiling (`libpipewire-module-profiler`):** Track XRUNs, quantum/sample-rate latency, and node CPU/DSP load in real time.
 - **Zero-Downtime Hot-Reloads:** Reload WirePlumber scripts, re-trigger `rescan-for-linking` hooks, adjust `clock.force-rate` / `clock.force-quantum` via `pw-metadata`, or flush stale registry objects without dropping active audio streams.
-- **Automated Diagnostics & Repair (`pipefire doctor [--fix]`):** Audit sockets, permissions, groups, ALSA/JACK conflicts, muted master channels, stuck BT profiles, and missing modules; apply atomic, snapshot-backed fixes automatically.
+- **Automated Diagnostics & Repair (`pipefire wizard [--fix]`):** Audit sockets, permissions, groups, ALSA/JACK conflicts, muted master channels, stuck BT profiles, and missing modules; apply atomic, snapshot-backed fixes automatically.
 
 ## 6. USER INTERFACES (PRIORITY ORDER)
 1. **CLI (Rich, Color-Coded, `--json` Support):**
-   - `pipefire status` | `pipefire top` | `pipefire doctor [--fix]`
+   - `pipefire status` | `pipefire top` | `pipefire wizard [--fix]`
    - `pipefire graph` | `pipefire link <src> <dst>` | `pipefire unlink <src> <dst>` | `pipefire create sink|loopback|filter <name>`
    - `pipefire device list` | `pipefire device profile <id> <profile>` | `pipefire bt codec <dev> <codec>`
    - `pipefire plugin <search|install|toggle|remove>` | `pipefire reload` | `pipefire restart [--clean]`
@@ -99,7 +99,7 @@ Consolidates `qpwgraph`, `Helvum`, `pwvucontrol`, `alsamixer`, `cava`, `Pulsemee
 - **No Init Lock-in:** Dynamically detect init system; never hardcode `systemctl` calls without a standalone process fallback.
 
 ## 8. IMPLEMENTATION PHASES
-- **Phase 1 (Core & Diagnostics CLI):** Native `libpipewire` socket client, `PW_KEY_OBJECT_SERIAL` state tracker, graph tree printer, `status`, `top`, `doctor --fix`, and init-agnostic daemon supervision.
+- **Phase 1 (Core & Diagnostics CLI):** Native `libpipewire` socket client, `PW_KEY_OBJECT_SERIAL` state tracker, graph tree printer, `status`, `top`, `wizard --fix`, and init-agnostic daemon supervision.
 - **Phase 2 (Routing, Virtual Nodes & Workshop):** Dynamic `link`/`unlink`, virtual sink/loopback/filter-chain generators, WirePlumber Lua `select-target` hook injection, state snapshots, and Git-based plugin manager.
 - **Phase 3 (Unified TUI):** Multi-pane TUI with interactive patchbay matrix, live VU meters, stream mixer, log inspector, and FFT spectrum visualizer.
 - **Phase 4 (Pro-DSP, Network & WebUI):** Parametric EQ builder, LADSPA/LV2 templates, RTP/VBAN/AirPlay stream managers, and embedded WebSocket WebUI.

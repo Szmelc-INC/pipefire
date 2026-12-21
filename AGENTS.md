@@ -5,7 +5,7 @@ conflict with this file.
 
 ## Status
 
-Phases 1 (CLI, doctor, snapshots, init-agnostic restart, TUI), 1b (native PipeWire protocol
+Phases 1 (CLI, wizard, snapshots, init-agnostic restart, TUI), 1b (native PipeWire protocol
 client in pure Go, `internal/pw/native`), 2a (virtual nodes) and 2b (routing rules via a
 WirePlumber hook, plugin workshop) of `DESIGN.md` are done. Next: Phase 3.
 `README.md` documents what exists;
@@ -29,7 +29,7 @@ Dependencies are vendored (`vendor/`, `vendorHash = null` in the flake). After c
 ## Hard rules
 
 - **Never mutate the user's live audio graph from tests or while verifying.** Live use is
-  limited to read-only commands (`status`, `graph`, `device list`, `doctor` without
+  limited to read-only commands (`status`, `graph`, `device list`, `wizard` without
   `--fix`, `clock` without flags, `services`, any `--dry-run`, `tui --render`, `make livecheck`). Every
   mutation path is tested through `pw.FakeRunner` + `testdata/dump.json` (tools driver) or
   the native fake server, and smoke-tested on a private daemon pair.

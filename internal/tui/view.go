@@ -126,7 +126,7 @@ func (m Model) render() (string, int) {
 			return fmt.Sprintf("\n  %s %s\n  %s\n  %s %s\n\n  %s",
 				ui.Glyph(ui.Fail), ui.S.Bold.Render(d.Summary), d.Hint,
 				ui.S.Silver.Render("fix:"), ui.S.Accent.Render(d.Fix),
-				ui.S.Muted.Render("Press : and run the fix (e.g. restart), or 5 for the doctor view.")), -1
+				ui.S.Muted.Render("Press : and run the fix (e.g. restart), or 5 for the wizard view.")), -1
 		}
 		return "\n  " + ui.S.Muted.Render("reading the graph…"), -1
 	}
@@ -183,7 +183,7 @@ func (m Model) renderOverview() string {
 		}
 	}
 	if len(problems) > 0 {
-		b.WriteString("\n" + ui.S.Header.Render("  Problems") + ui.S.Muted.Render("  (5 doctor · f repair)") + "\n")
+		b.WriteString("\n" + ui.S.Header.Render("  Problems") + ui.S.Muted.Render("  (5 wizard · f repair)") + "\n")
 		b.WriteString(strings.Join(problems, "\n") + "\n")
 	}
 	if n := len(m.events); n > 0 {
@@ -442,7 +442,7 @@ const helpMarkdown = `## Keys
 
 - **mixer** — ←/→ volume ±5%, **m** mute, **d** make default
 - **devices** — ←/→ pick a profile, **enter** apply
-- **doctor** — **f** repair everything that is auto-fixable
+- **wizard** — **f** repair everything that is auto-fixable
 - **graph** — **p** show ports, **a** drivers and MIDI
 - **log** — live changes in the graph
 

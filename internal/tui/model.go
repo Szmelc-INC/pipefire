@@ -34,9 +34,12 @@ const (
 	numViews
 )
 
-var viewNames = [...]string{"overview", "graph", "mixer", "devices", "doctor", "log"}
+var viewNames = [...]string{"overview", "graph", "mixer", "devices", "wizard", "log"}
 
 func viewByName(s string) (view, bool) {
+	if s == "doctor" { // old name, still valid in configs and scripts
+		return vDoctor, true
+	}
 	for i, n := range viewNames {
 		if n == s || (len(s) >= 2 && strings.HasPrefix(n, s)) {
 			return view(i), true
@@ -597,7 +600,7 @@ func (m *Model) viewKey(key string) tea.Cmd {
 			}
 			m.confirm = &confirmState{
 				prompt:  "Apply these repairs?\n\n" + strings.Join(lines, "\n"),
-				reason:  "doctor --fix (tui)",
+				reason:  "wizard --fix (tui)",
 				actions: fixes,
 			}
 			m.overlay = ovConfirm
@@ -659,10 +662,10 @@ var paletteCommands = []struct{ name, desc string }{
 	{"quit", "leave PipeFire"},
 	{"help", "keys and commands"},
 	{"refresh", "re-read the graph now"},
-	{"view", "switch view: overview graph mixer devices doctor log"},
-	{"fix", "repair everything doctor can fix (asks first)"},
+	{"view", "switch view: overview graph mixer devices wizard log"},
+	{"fix", "repair everything the wizard can fix (asks first)"},
 	{"status", "CLI status summary"},
-	{"doctor", "full audit including xruns"},
+	{"wizard", "full audit including xruns"},
 	{"link", "link <src> <dst> — any-to-any, snapshot first"},
 	{"unlink", "unlink <src> [<dst>] | --id N"},
 	{"volume", "volume <node> <50%|+5%|-5%>"},
@@ -760,7 +763,7 @@ func (m Model) runPalette(line string) (tea.Model, tea.Cmd) {
 		m.flash(ui.Warn, "already in the TUI")
 		return m, nil
 	}
-	if v, ok := viewByName(args[0]); ok && len(args) == 1 && args[0] != "graph" && args[0] != "doctor" {
+	if v, ok := viewByName(args[0]); ok && len(args) == 1 && args[0] != "graph" && args[0] != "wizard" && args[0] != "doctor" {
 		m.view = v
 		m.syncContent()
 		return m, nil
