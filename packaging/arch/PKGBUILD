@@ -1,4 +1,4 @@
-# Maintainer: serainox420
+# Maintainer: sernik77
 # Arch package for PipeFire, built from the GitHub repo with the vendored Go
 # modules (no network needed beyond the source fetch).
 
