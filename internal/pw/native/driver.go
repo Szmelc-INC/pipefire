@@ -133,7 +133,7 @@ func (d *Driver) begin(ctx context.Context) (c *Client, cctx context.Context, do
 	}
 	if c == nil {
 		done()
-		return nil, nil, nil, true, nil
+		return nil, ctx, nil, true, nil // callers reassign ctx: hand theirs back
 	}
 	return c, cctx, done, false, nil
 }
