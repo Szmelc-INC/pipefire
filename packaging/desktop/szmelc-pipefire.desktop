@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PipeFire
+GenericName=Audio control
+Comment=Control, route and repair PipeWire audio in the terminal
+Exec=pipefire tui
+TryExec=pipefire
+Icon=pipefire
+Terminal=true
+Categories=AudioVideo;Audio;Mixer;ConsoleOnly;X-Szmelc;
+Keywords=szmelc;pipewire;wireplumber;audio;sound;mixer;
+StartupNotify=false

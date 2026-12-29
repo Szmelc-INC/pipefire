@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>PipeFire</title>
+  <rect width="256" height="256" rx="32" fill="#105c5c"/>
+  <path d="M132 26c10 34 58 58 58 108a62 62 0 0 1-124 0c0-28 16-42 26-62 6 12 10 18 18 22 10-20 14-42 22-68z" fill="#0b0b0b" stroke="#7fffd4" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M96 130v24M117 112v60M139 122v40M160 134v16" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
+  <path d="M24 216h208" fill="none" stroke="#0b0b0b" stroke-width="30"/>
+  <path d="M24 216h208" fill="none" stroke="#7fffd4" stroke-width="8"/>
+  <path d="M76 196v40M180 196v40" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>
+</svg>
