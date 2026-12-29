@@ -31,6 +31,11 @@
             install -Dm644 ${self}/LICENSE $out/share/licenses/pipefire/LICENSE
             install -Dm644 ${self}/README.md $out/share/doc/pipefire/README.md
             install -Dm644 ${self}/DESIGN.md $out/share/doc/pipefire/DESIGN.md
+            install -Dm644 ${self}/packaging/desktop/szmelc-pipefire.desktop -t $out/share/applications
+            install -Dm644 ${self}/packaging/desktop/pipefire.svg -t $out/share/icons/hicolor/scalable/apps
+            for s in 256 128 64 32; do
+              install -Dm644 ${self}/packaging/desktop/pipefire-$s.png $out/share/icons/hicolor/''${s}x$s/apps/pipefire.png
+            done
           '';
           meta = with pkgs.lib; {
             description = "Control plane, router and self-healing wizard for PipeWire + WirePlumber";

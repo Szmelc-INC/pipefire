@@ -51,6 +51,10 @@ make build
 make install PREFIX=$HOME/.local     # system-wide: pkexec make install
 ```
 
+Every install method adds a menu entry with an icon that opens the TUI. For a shortcut on the
+desktop too, run `make desktop-shortcut` in a checkout as yourself (add the same `PREFIX=` you
+installed with), or install with `make install DESKTOP=1 PREFIX=$HOME/.local`.
+
 PipeFire talks to PipeWire over its native protocol, so no PipeWire tool is required. A few
 stay useful: `pw-top` (`top`, the wizard's xrun check), `pw-config` (syntax check of
 drop-ins), `pw-jack`, and the rest (`pw-dump`, `pw-link`, `pw-metadata`, `wpctl`) for the
